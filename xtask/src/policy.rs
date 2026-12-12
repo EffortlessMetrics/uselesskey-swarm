@@ -2901,6 +2901,7 @@ mod tests {
         }
         for command in [
             "cargo test -p xtask routed_",
+            "cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch",
             "cargo test -p xtask workflow_validation_uses_pinned_offline_jactionlint",
             "cargo test -p xtask workflow_hygiene_guard",
             "cargo xtask no-panic check",
