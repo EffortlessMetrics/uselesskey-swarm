@@ -86,12 +86,19 @@ fn select_in_table(manifest: &mut Table, source: &FacadeDependency) -> Result<()
             );
             match source {
                 FacadeDependency::Path(facade) => {
-                    let crates = facade.parent().context("facade has no crates directory")?;
+                    let path = if name == "uselesskey" {
+                        facade.clone()
+                    } else {
+                        facade
+                            .parent()
+                            .context("facade has no crates directory")?
+                            .join(name)
+                    };
+                    let text = path
+                        .to_str()
+                        .context("Cargo dependency path must be UTF-8")?;
                     spec.remove("version");
-                    spec.insert(
-                        "path".into(),
-                        Value::String(crates.join(name).to_string_lossy().into_owned()),
-                    );
+                    spec.insert("path".into(), Value::String(text.to_owned()));
                 }
                 FacadeDependency::Version(version) => {
                     spec.insert("version".into(), Value::String(format!("={version}")));
@@ -148,6 +155,32 @@ mod tests {
             Some("uselesskey-test-server")
         );
         Ok(())
+    }
+
+    #[test]
+    fn direct_facade_path_keeps_its_directory_and_selects_siblings() -> Result<()> {
+        let root = Path::new("project/crates");
+        let facade = root.join("consumer-selected-facade");
+        let source = FacadeDependency::Path(facade.clone());
+        let doc: Table = toml::from_str(&select_dependencies(MANIFEST, &source)?)?;
+        assert_eq!(
+            doc["dependencies"]["uselesskey"]["path"].as_str(),
+            facade.to_str()
+        );
+        assert_eq!(
+            doc["dev-dependencies"]["renamed"]["path"].as_str(),
+            root.join("uselesskey-test-server").to_str()
+        );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn non_utf8_facade_path_must_not_select_a_different_directory() {
+        use std::os::unix::ffi::OsStrExt;
+        let facade = Path::new("crates").join(std::ffi::OsStr::from_bytes(b"product-\xff"));
+        let source = FacadeDependency::Path(facade);
+        assert!(select_dependencies(MANIFEST, &source).is_err());
     }
 
     #[test]
