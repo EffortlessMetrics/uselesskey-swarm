@@ -27,6 +27,18 @@ primitives.
 | `std` (default) | Random mode, env seed helpers, tempfile sink, concurrent cache |
 | `default-features = false` | `no_std` deterministic derivation and negative helpers |
 
+The `no_std` path uses `alloc` and requires pointer-width atomics for the
+shared cache. Use a deterministic factory on these targets. Generating a
+random seed requires the `std` feature.
+
+To check the core on a target without a standard library, run these commands
+from the workspace root.
+
+```sh
+rustup target add thumbv7em-none-eabi
+cargo build --locked -p uselesskey-core --lib --no-default-features --target thumbv7em-none-eabi
+```
+
 ## Example
 
 ```rust

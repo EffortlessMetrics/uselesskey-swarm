@@ -8,7 +8,7 @@
 //! This crate provides:
 //! - deterministic, order-independent artifact derivation
 //! - a concurrency-friendly cache
-//! - tempfile sinks
+//! - tempfile sinks with the default `std` feature
 //! - generic "negative fixture" helpers (corrupt PEM, truncate DER)
 //!
 //! # Architecture
@@ -16,7 +16,7 @@
 //! The core concept is the [`Factory`], which manages artifact generation and caching.
 //! It operates in two modes:
 //!
-//! - **Random mode**: Artifacts are generated with OS randomness, cached per-factory.
+//! - **Random mode** requires `std` for OS randomness. Artifacts are cached per factory.
 //! - **Deterministic mode**: Artifacts are derived from a master seed using BLAKE3,
 //!   ensuring the same `(domain, label, spec, variant)` always produces the same artifact.
 //!
@@ -28,7 +28,7 @@
 //! ```
 //! use uselesskey_core::Factory;
 //!
-//! let fx = Factory::random();
+//! let fx = Factory::deterministic_from_str("test-seed");
 //! // Extension crates add methods like: fx.rsa("label", spec)
 //! ```
 
