@@ -1,38 +1,42 @@
 use crate::{TestResult, ensure, require_ok};
-use std::{env, ffi::OsStr, process::Command};
+use std::{env, ffi::OsStr, panic::Location, process::Command};
 
-const CHILD: &str = "USELESSKEY_ISOLATED_TEST";
+// libtest accepts a skip filter with --exact. This one cannot name a Rust
+// test and, unlike an environment variable, cannot leak in from the caller.
+const CHILD_ARG: &str = "--skip=uselesskey/isolated-child";
+
+fn is_child() -> bool {
+    env::args_os().skip(1).any(|arg| arg == CHILD_ARG)
+}
 
 /// Run a test with one environment variable set or removed, without mutating
 /// shared process state. Pass the exact name printed by `cargo test -- --list`.
 ///
-/// The child uses the same test binary. The completion marker distinguishes
-/// a successful check from a filter matching zero tests after a rename.
+/// The child uses the same test binary. A marker tied to this call site
+/// catches filters that run no tests or select a different test by mistake.
+#[track_caller]
 pub fn with_test_env(
     test: &str,
     key: &str,
     value: Option<&str>,
     check: impl FnOnce(&str) -> TestResult<()>,
 ) -> TestResult<()> {
-    const DONE: &str = "uselesskey isolated check completed";
-    ensure!(
-        !key.eq_ignore_ascii_case(CHILD),
-        "reserved environment variable for the test runner"
+    let done = format!(
+        "uselesskey isolated check completed [{}]",
+        Location::caller()
     );
-    if env::var(CHILD).as_deref() == Ok(test) {
+    if is_child() {
         ensure!(
             env::var_os(key).as_deref() == value.map(OsStr::new),
             "unexpected environment for {test}"
         );
         check(key)?;
-        println!("{DONE}");
+        println!("{done}");
         return Ok(());
     }
 
     let mut child = Command::new(require_ok(env::current_exe(), "locate test binary")?);
-    child
-        .args(["--exact", test, "--nocapture"])
-        .env(CHILD, test);
+    child.args(["--exact", test, "--nocapture", CHILD_ARG]);
     match value {
         Some(value) => child.env(key, value),
         None => child.env_remove(key),
@@ -45,7 +49,7 @@ pub fn with_test_env(
         String::from_utf8_lossy(&output.stderr)
     );
     ensure!(
-        String::from_utf8_lossy(&output.stdout).contains(DONE),
+        String::from_utf8_lossy(&output.stdout).contains(&done),
         "isolated test {test} did not run"
     );
     Ok(())
@@ -63,9 +67,16 @@ mod tests {
     }
 
     #[test]
-    fn isolated_test_cannot_clear_its_child_marker() {
-        let result = with_test_env("unused", "uselesskey_isolated_test", None, |_| Ok(()));
-        assert!(result.is_err_and(|error| error.0.contains("reserved")));
+    fn isolated_test_can_set_the_old_marker() -> TestResult<()> {
+        const TEST: &str = "environment::tests::isolated_test_can_set_the_old_marker";
+        with_test_env(TEST, "USELESSKEY_ISOLATED_TEST", Some(TEST), |_| Ok(()))
+    }
+
+    #[test]
+    fn isolated_test_rejects_a_different_existing_check() {
+        const OTHER: &str = "environment::tests::isolated_test_can_set_the_old_marker";
+        let result = with_test_env(OTHER, "USELESSKEY_ISOLATED_TEST", Some(OTHER), |_| Ok(()));
+        assert!(result.is_err_and(|error| error.0.contains("did not run")));
     }
 
     #[test]
@@ -78,7 +89,7 @@ mod tests {
         });
         // Let the child harness report the failure. The parent must observe
         // that failure and still have its original environment.
-        if env::var(CHILD).as_deref() == Ok(TEST) {
+        if is_child() {
             return result;
         }
         ensure!(result.is_err_and(|error| error.0.contains("intentional child error")));

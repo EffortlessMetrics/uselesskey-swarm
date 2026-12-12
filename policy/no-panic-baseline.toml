@@ -16,12 +16,12 @@ generated_at = "2026-12-12"
 generated_by = "cargo xtask no-panic baseline"
 
 [summary]
-total = 3403
+total = 3389
 
 [summary.by_family]
-expect = 2039
+expect = 2026
 get_unwrap = 1
-panic_macro = 107
+panic_macro = 106
 unreachable = 4
 unwrap = 1252
 
