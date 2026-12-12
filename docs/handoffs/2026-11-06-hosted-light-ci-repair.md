@@ -21,6 +21,8 @@ a separate infrastructure follow-up.
 
 ## Validation
 
-Pass: three routed contract tests, two workflow hygiene tests, shell runner
-guard, YAML parsing, and whitespace checks. Hosted execution and full Rust
-workspace tests were not established by these local checks.
+Four routed contract tests, two workflow hygiene tests, the shell runner
+guard, YAML parsing, and whitespace checks passed locally. The regression
+cases reject comments, nested keys, duplicate runners, multiline scalars and
+self-hosted runner blocks. Hosted execution and the full workspace test suite
+require separate evidence.

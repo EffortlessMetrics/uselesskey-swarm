@@ -2705,14 +2705,24 @@ mod tests {
     // Pin the job-level scalar. A comment, a step's run script, or a block of
     // runner labels must never satisfy the hosted capacity contract.
     fn require_hosted_runner(job: &str) -> Result<()> {
-        let mut runners = job
+        let mut lines = job
             .lines()
-            .filter_map(|line| line.strip_prefix("    runs-on:"))
-            .map(str::trim);
-        anyhow::ensure!(
-            runners.next() == Some("ubuntu-latest") && runners.next().is_none(),
-            "light proof requires exactly one job-level runs-on: ubuntu-latest"
-        );
+            .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+            .peekable();
+        let mut found = false;
+        while let Some(line) = lines.next() {
+            let Some(value) = line.strip_prefix("    runs-on:") else {
+                continue;
+            };
+            anyhow::ensure!(
+                !found
+                    && value.trim() == "ubuntu-latest"
+                    && !lines.peek().is_some_and(|next| next.starts_with("     ")),
+                "light proof requires a single-line runs-on: ubuntu-latest"
+            );
+            found = true;
+        }
+        anyhow::ensure!(found, "missing job-level runs-on: ubuntu-latest");
         Ok(())
     }
 
@@ -2723,6 +2733,8 @@ mod tests {
             "    # runs-on: ubuntu-latest\n    runs-on: self-hosted",
             "    runs-on:\n      group: em-ci-tiny\n      labels: [self-hosted, linux, x64]",
             "        runs-on: ubuntu-latest",
+            "    runs-on: ubuntu-latest\n      self-hosted",
+            "    runs-on: ubuntu-latest\n    # comment\n      self-hosted",
             "    runs-on: ubuntu-latest\n    runs-on: self-hosted",
         ] {
             assert!(require_hosted_runner(job).is_err(), "accepted {job}");
@@ -2855,6 +2867,11 @@ mod tests {
                 "workflow validation job missing runner or trust contract: {expected}"
             );
         }
+        anyhow::ensure!(
+            job.lines()
+                .any(|line| line == "        run: cargo test -p xtask routed_"),
+            "workflow validation must execute all routed contract tests"
+        );
         require_hosted_runner(job)?;
         Ok(())
     }
@@ -3168,7 +3185,7 @@ jobs:
             "\"surface\": \"goal_manifest\"",
             "\"reason\": \"implementation or unknown surface; route to broad Rust proof\"",
             "\"route_reasons\": route_reasons",
-            "cargo test -p xtask routed_",
+            "\"cargo test -p xtask routed_\",",
             "\"local_reproduction\": local_reproduction",
             "Upload proof route receipt",
             "name: proof-route",
