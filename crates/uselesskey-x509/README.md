@@ -31,6 +31,16 @@ assert!(key_pem.contains("BEGIN PRIVATE KEY"));
 
 ### Certificate Chain (Root → Intermediate → Leaf)
 
+For fallible setup, use `fx.try_x509_chain(label, spec)?` and
+`chain.try_negative(variant)?`. They return `X509ChainError` if generation
+fails. A successfully generated expired or revoked certificate is still a
+valid fixture for a rejection test.
+
+The existing `x509_chain` and `negative` methods keep their return types.
+On generation failure, `generation_error()` reports the cause, certificate
+and key accessors return empty outputs, and writers fail before creating
+files. The chain signing backend accepts RSA sizes of 2048, 3072, or 4096 bits.
+
 ```rust
 use uselesskey_core::Factory;
 use uselesskey_x509::{X509FactoryExt, ChainSpec};
