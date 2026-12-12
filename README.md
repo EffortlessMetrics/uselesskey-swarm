@@ -458,6 +458,10 @@ assert_eq!(oauth.value().split('.').count(), 3);
 
 The `uselesskey-cli` bundle workflow generates a deterministic directory of fixtures, a manifest, and per-artifact receipts that downstream tests can verify, inspect, and hand off to Kubernetes or Vault without committing real secret material.
 
+Keep exports outside the bundle so they do not count as unexpected files
+during audit. This checkout accepts a new directory, an empty one, or an
+identical rerun. Choose a fresh `--out` path when changing inputs.
+
 ```bash
 # Generate a scanner-safe fixture bundle (default profile)
 uselesskey bundle --profile scanner-safe --out target/uselesskey-bundle
@@ -473,11 +477,11 @@ uselesskey export k8s \
     --bundle-dir target/uselesskey-bundle \
     --name uselesskey-fixtures \
     --namespace tests \
-    --out target/uselesskey-bundle/secret.yaml
+    --out target/uselesskey-exports/secret.yaml
 
 uselesskey export vault-kv-json \
     --bundle-dir target/uselesskey-bundle \
-    --out target/uselesskey-bundle/kv-v2.json
+    --out target/uselesskey-exports/kv-v2.json
 ```
 
 The `oidc` profile emits an OIDC/JWKS contract pack with valid JWKS and JWT-shape fixtures plus duplicate-`kid`, missing-`kid`, `alg: none`, and bad-audience negatives:

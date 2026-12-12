@@ -12,18 +12,17 @@
 # Reset:   `cargo xtask no-panic baseline --reset`
 
 schema_version = "1.0"
-generated_at = "2026-08-05"
+generated_at = "2026-12-12"
 generated_by = "cargo xtask no-panic baseline"
 
 [summary]
-total = 3422
+total = 3328
 
 [summary.by_family]
-expect = 2041
-get_unwrap = 1
-panic_macro = 110
+expect = 1983
+panic_macro = 109
 unreachable = 4
-unwrap = 1266
+unwrap = 1232
 
 [[entry]]
 path = "crates/uselesskey-aws-lc-rs/src/lib.rs"
@@ -742,14 +741,6 @@ path = "crates/uselesskey-bdd-steps/src/lib.rs"
 family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
-snippet = '.expect("                                       ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
 snippet = '.expect("                                      ")'
 count = 2
 
@@ -943,7 +934,7 @@ family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
 snippet = '.expect("                 ");'
-count = 25
+count = 24
 
 [[entry]]
 path = "crates/uselesskey-bdd-steps/src/lib.rs"
@@ -1070,14 +1061,6 @@ path = "crates/uselesskey-bdd-steps/src/lib.rs"
 family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
-snippet = 'let (_, cert) = x509_parser::parse_x509_certificate(chain.leaf_cert_der()).expect("          ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
 snippet = 'let (_, cert) = x509_parser::parse_x509_certificate(chain.root_cert_der()).expect("          ");'
 count = 1
 
@@ -1167,7 +1150,7 @@ family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
 snippet = 'let chain = world.x509_chain.as_ref().expect("                  ");'
-count = 31
+count = 29
 
 [[entry]]
 path = "crates/uselesskey-bdd-steps/src/lib.rs"
@@ -1214,40 +1197,8 @@ path = "crates/uselesskey-bdd-steps/src/lib.rs"
 family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
-snippet = 'let der = world.spki_der_1.as_ref().expect("                  ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'let der = world.spki_der_1.as_ref().expect("                ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
 snippet = 'let der = world.truncated_der.as_ref().expect("                     ");'
 count = 2
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'let der1 = world.spki_der_1.as_ref().expect("                  ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'let der2 = world.spki_der_2.as_ref().expect("                  ");'
-count = 1
 
 [[entry]]
 path = "crates/uselesskey-bdd-steps/src/lib.rs"
@@ -1328,14 +1279,6 @@ selector_kind = "method_call"
 selector_callee = "expect"
 snippet = 'let fx = world.factory.as_ref().expect("               ");'
 count = 60
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'let good = world.spki_der_1.as_ref().expect("                 ");'
-count = 1
 
 [[entry]]
 path = "crates/uselesskey-bdd-steps/src/lib.rs"
@@ -1639,7 +1582,7 @@ family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
 snippet = 'let rsa = world.rsa.as_ref().expect("           ");'
-count = 22
+count = 21
 
 [[entry]]
 path = "crates/uselesskey-bdd-steps/src/lib.rs"
@@ -1679,7 +1622,7 @@ family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
 snippet = 'let rsa_key = world.rsa.as_ref().expect("           ");'
-count = 13
+count = 11
 
 [[entry]]
 path = "crates/uselesskey-bdd-steps/src/lib.rs"
@@ -1856,54 +1799,6 @@ selector_kind = "method_call"
 selector_callee = "expect"
 snippet = 'parsed.expect("                           ");'
 count = 2
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'rsa::RsaPrivateKey::from_pkcs8_der(chain.leaf_private_key_pkcs8_der()).expect("         ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'rsa::RsaPrivateKey::from_pkcs8_der(der).expect("                      ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'rsa::RsaPrivateKey::from_pkcs8_pem(pem).expect("                      ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'rsa::RsaPublicKey::from_public_key_der(cert.public_key().raw).expect("               ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'rsa::RsaPublicKey::from_public_key_der(der).expect("                     ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'rsa::RsaPublicKey::from_public_key_pem(pem).expect("                     ");'
-count = 1
 
 [[entry]]
 path = "crates/uselesskey-bdd-steps/src/lib.rs"
@@ -2246,47 +2141,7 @@ path = "crates/uselesskey-bdd-steps/src/lib.rs"
 family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
-snippet = "let good_pub = rsa::RsaPublicKey::from_public_key_der(good).unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
 snippet = "let mismatch_pub = VerifyingKey::from_public_key_der(&mismatch).unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let mismatch_pub = rsa::RsaPublicKey::from_public_key_der(&mismatch).unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let pub1 = rsa::RsaPublicKey::from_public_key_der(der1).unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let pub2 = rsa::RsaPublicKey::from_public_key_der(der2).unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-bdd-steps/src/lib.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let pub_key = rsa::RsaPublicKey::from_public_key_der(der).unwrap();"
 count = 1
 
 [[entry]]
@@ -5570,14 +5425,6 @@ snippet = '.expect("                   ")'
 count = 1
 
 [[entry]]
-path = "crates/uselesskey-interop-tests/tests/pem_der_compat.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'rsa::RsaPrivateKey::from_pkcs8_pem(pem).expect("                               ");'
-count = 1
-
-[[entry]]
 path = "crates/uselesskey-interop-tests/tests/random_mode.rs"
 family = "expect"
 selector_kind = "method_call"
@@ -5942,32 +5789,8 @@ path = "crates/uselesskey-jsonwebtoken/src/lib.rs"
 family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
-snippet = '.expect("                                             ")'
-count = 2
-
-[[entry]]
-path = "crates/uselesskey-jsonwebtoken/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
 snippet = '.expect("                                         ")'
 count = 2
-
-[[entry]]
-path = "crates/uselesskey-jsonwebtoken/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = '.expect("                                        ")'
-count = 2
-
-[[entry]]
-path = "crates/uselesskey-jsonwebtoken/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = '.expect("                             ");'
-count = 1
 
 [[entry]]
 path = "crates/uselesskey-jsonwebtoken/src/lib.rs"
@@ -5991,7 +5814,7 @@ family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = "decode::<TestClaims>(&token, &secret.decoding_key(), &validation).unwrap();"
-count = 3
+count = 2
 
 [[entry]]
 path = "crates/uselesskey-jsonwebtoken/src/lib.rs"
@@ -6015,7 +5838,7 @@ family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = "let token = encode(&header, &claims, &secret.encoding_key()).unwrap();"
-count = 3
+count = 2
 
 [[entry]]
 path = "crates/uselesskey-jsonwebtoken/tests/error_paths.rs"
@@ -6959,7 +6782,7 @@ family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
 snippet = '.expect("                                         ");'
-count = 2
+count = 1
 
 [[entry]]
 path = "crates/uselesskey-pgp/src/keypair.rs"
@@ -7239,14 +7062,6 @@ family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = 'let fx = Factory::deterministic(Seed::from_env_value("           ").unwrap());'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-ring/src/lib.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = '.expect("                             ");'
 count = 1
 
 [[entry]]
@@ -7798,7 +7613,7 @@ path = "crates/uselesskey-rsa/src/keypair.rs"
 family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
-snippet = 'let private = rsa10::RsaPrivateKey::new(&mut rng, spec.bits).expect("                 ");'
+snippet = 'let private = rsa10::PrivateKey::new(&mut rng, spec.bits).expect("                 ");'
 count = 1
 
 [[entry]]
@@ -7858,22 +7673,6 @@ snippet = 'let fx = Factory::deterministic(Seed::from_env_value("           ").u
 count = 2
 
 [[entry]]
-path = "crates/uselesskey-rsa/tests/coverage_gaps.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let good = rsa::RsaPublicKey::from_public_key_der(kp.public_key_spki_der()).unwrap();"
-count = 2
-
-[[entry]]
-path = "crates/uselesskey-rsa/tests/coverage_gaps.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "rsa::RsaPublicKey::from_public_key_der(&kp.mismatched_public_key_spki_der()).unwrap();"
-count = 2
-
-[[entry]]
 path = "crates/uselesskey-rsa/tests/edge_cases.rs"
 family = "unwrap"
 selector_kind = "method_call"
@@ -7906,22 +7705,6 @@ snippet = "let tmp = kp.write_public_key_spki_pem().unwrap();"
 count = 1
 
 [[entry]]
-path = "crates/uselesskey-rsa/tests/error_paths.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let good_pub = rsa::RsaPublicKey::from_public_key_der(kp.public_key_spki_der()).unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-rsa/tests/error_paths.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "rsa::RsaPublicKey::from_public_key_der(&kp.mismatched_public_key_spki_der()).unwrap();"
-count = 1
-
-[[entry]]
 path = "crates/uselesskey-rsa/tests/format_roundtrip.rs"
 family = "expect"
 selector_kind = "method_call"
@@ -7951,22 +7734,6 @@ family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = 'assert_eq!(jwk["   "].as_str().unwrap(), kp.kid());'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-rsa/tests/negative_validation.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = '.expect("                                            ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-rsa/tests/negative_validation.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let good_pub = rsa::RsaPublicKey::from_public_key_der(kp.public_key_spki_der()).unwrap();"
 count = 1
 
 [[entry]]
@@ -8054,14 +7821,6 @@ path = "crates/uselesskey-rsa/tests/rsa_prop.rs"
 family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
-snippet = "let good_pub = rsa::RsaPublicKey::from_public_key_der(rsa.public_key_spki_der()).unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-rsa/tests/rsa_prop.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
 snippet = 'let keys = jwks["    "].as_array().unwrap();'
 count = 1
 
@@ -8090,23 +7849,7 @@ snippet = "let val = jwk[key].as_str().unwrap();"
 count = 1
 
 [[entry]]
-path = "crates/uselesskey-rsa/tests/rsa_prop.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "rsa::RsaPublicKey::from_public_key_der(&rsa.mismatched_public_key_spki_der()).unwrap();"
-count = 1
-
-[[entry]]
 path = "crates/uselesskey-rsa/tests/testutil.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = '.expect("                             ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-rustcrypto/src/lib.rs"
 family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
@@ -8183,7 +7926,7 @@ family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
 snippet = '.expect("                       ");'
-count = 3
+count = 2
 
 [[entry]]
 path = "crates/uselesskey-rustcrypto/tests/adapter_integration.rs"
@@ -8230,24 +7973,8 @@ path = "crates/uselesskey-rustcrypto/tests/adapter_integration.rs"
 family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
-snippet = 'let decoded = rsa::RsaPrivateKey::from_pkcs8_der(re_encoded.as_bytes()).expect("         ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-rustcrypto/tests/adapter_integration.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
 snippet = 'let encoded = signing_key.to_pkcs8_der().expect("      ");'
 count = 2
-
-[[entry]]
-path = "crates/uselesskey-rustcrypto/tests/adapter_integration.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'let re_encoded = private_key.to_pkcs8_der().expect("      ");'
-count = 1
 
 [[entry]]
 path = "crates/uselesskey-rustcrypto/tests/adapter_integration.rs"
@@ -8439,7 +8166,7 @@ family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
 snippet = '.expect("                        ")'
-count = 4
+count = 2
 
 [[entry]]
 path = "crates/uselesskey-rustls/src/config.rs"
@@ -8455,7 +8182,7 @@ family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
 snippet = '.expect("                     ");'
-count = 2
+count = 1
 
 [[entry]]
 path = "crates/uselesskey-rustls/src/config.rs"
@@ -8463,7 +8190,7 @@ family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
 snippet = '.expect("                   ")'
-count = 4
+count = 2
 
 [[entry]]
 path = "crates/uselesskey-rustls/src/config.rs"
@@ -8471,7 +8198,7 @@ family = "expect"
 selector_kind = "method_call"
 selector_callee = "expect"
 snippet = '.expect("               ");'
-count = 8
+count = 4
 
 [[entry]]
 path = "crates/uselesskey-rustls/src/config.rs"
@@ -9119,22 +8846,6 @@ family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = 'let fx = Factory::deterministic(Seed::from_env_value("                   ").unwrap());'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-ssh/src/key.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = '.expect("                                   ")'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-ssh/src/key.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = '.expect("                                  "),'
 count = 1
 
 [[entry]]
@@ -10568,62 +10279,6 @@ selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = 'let seed = Seed::from_env_value("         ").unwrap();'
 count = 1
-
-[[entry]]
-path = "crates/uselesskey-x509/src/chain.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let chain_file = chain.write_chain_pem().unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-x509/src/chain.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let full_chain_file = chain.write_full_chain_pem().unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-x509/src/chain.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let leaf_cert = chain.write_leaf_cert_pem().unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-x509/src/chain.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let leaf_cert_der = chain.write_leaf_cert_der().unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-x509/src/chain.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let leaf_key = chain.write_leaf_private_key_pem().unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-x509/src/chain.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let root_cert = chain.write_root_cert_pem().unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-x509/src/chain.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = 'let seed = Seed::from_env_value("         ").unwrap();'
-count = 2
 
 [[entry]]
 path = "crates/uselesskey-x509/src/chain_negative.rs"
@@ -13466,14 +13121,6 @@ snippet = 'assert_eq!(parsed["    "].as_array().unwrap().len(), input.keys.len()
 count = 1
 
 [[entry]]
-path = "fuzz/fuzz_targets/fuzz_kid_generation.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'URL_SAFE_NO_PAD.decode(s.as_bytes()).expect("                           ")'
-count = 1
-
-[[entry]]
 path = "fuzz/fuzz_targets/fuzz_label_edge_cases.rs"
 family = "unwrap"
 selector_kind = "method_call"
@@ -13522,30 +13169,6 @@ snippet = 'serde_json::from_str(&single_json).expect("                    ");'
 count = 1
 
 [[entry]]
-path = "fuzz/fuzz_targets/jwk_shape.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'let parsed: serde_json::Value = serde_json::from_str(&rendered).expect("                              ");'
-count = 1
-
-[[entry]]
-path = "fuzz/fuzz_targets/jwk_shape.rs"
-family = "get_unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = 'assert!(!key.get("   ").unwrap().as_str().unwrap().is_empty());'
-count = 1
-
-[[entry]]
-path = "fuzz/fuzz_targets/jwk_shape.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = 'for key in parsed["    "].as_array().unwrap() {'
-count = 1
-
-[[entry]]
 path = "fuzz/fuzz_targets/jwks_builder.rs"
 family = "expect"
 selector_kind = "method_call"
@@ -13559,22 +13182,6 @@ family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = 'assert_eq!(parsed["    "].as_array().unwrap().len(), count);'
-count = 1
-
-[[entry]]
-path = "fuzz/fuzz_targets/jwks_builder_ordering.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'let parsed: serde_json::Value = serde_json::from_str(&json).expect("          ");'
-count = 1
-
-[[entry]]
-path = "fuzz/fuzz_targets/jwks_builder_ordering.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = 'parsed["    "].as_array().unwrap().len(),'
 count = 1
 
 [[entry]]
@@ -15375,7 +14982,7 @@ family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = ".unwrap();"
-count = 11
+count = 8
 
 [[entry]]
 path = "xtask/src/main.rs"
@@ -15383,14 +14990,6 @@ family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = "assert!(parse_lcov_coverage(lcov.to_str().unwrap()).is_none());"
-count = 2
-
-[[entry]]
-path = "xtask/src/main.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "chrono::NaiveDate::from_ymd_opt(2026, 5, 9).unwrap(),"
 count = 2
 
 [[entry]]
@@ -15630,22 +15229,6 @@ path = "xtask/src/main.rs"
 family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
-snippet = "let crates = mutation_nightly_crates(MutationNightlyScope::Adapters, None).unwrap();"
-count = 1
-
-[[entry]]
-path = "xtask/src/main.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let crates = mutation_nightly_crates(MutationNightlyScope::Public, None).unwrap();"
-count = 1
-
-[[entry]]
-path = "xtask/src/main.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
 snippet = "let dir = Path::new(PUBLISH_STATE_PATH).parent().unwrap();"
 count = 1
 
@@ -15711,14 +15294,6 @@ family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = "let w = wait.unwrap();"
-count = 1
-
-[[entry]]
-path = "xtask/src/main.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = 'mutation_nightly_crates(MutationNightlyScope::Crate, Some("                ")).unwrap(),'
 count = 1
 
 [[entry]]

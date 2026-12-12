@@ -142,8 +142,12 @@ enum Cmd {
         #[arg(long, value_enum, default_value = "human")]
         format: ExternalAdoptionSmokeFormat,
     },
-    /// Run publish dry-runs for crates in dependency order.
-    PublishCheck,
+    /// Build all public crates in a single publish dry run.
+    PublishCheck {
+        /// Include local changes in the dry run.
+        #[arg(long)]
+        allow_dirty: bool,
+    },
     /// Run PR-scoped tests based on git diff.
     Pr,
     /// Run a bounded local approximation of hosted PR evidence and write receipts.
@@ -431,7 +435,7 @@ enum Cmd {
     CheckFilePolicy,
     /// Check the negative-fixture taxonomy ledger/status/schema contract.
     CheckNegativeFixtures,
-    /// Check the lint-policy invariants (MSRV, [lints] inheritance, debt expiry).
+    /// Check the lint-policy invariants (MSRV, `[lints]` inheritance, debt expiry).
     CheckLintPolicy,
     /// Aggregate policy report across no-panic, file-policy, negative-fixtures, and lint-policy.
     PolicyReport,
@@ -676,7 +680,7 @@ fn main() -> Result<()> {
                 format: format.into(),
             },
         ),
-        Cmd::PublishCheck => publish_check(),
+        Cmd::PublishCheck { allow_dirty } => publish_check(allow_dirty),
         Cmd::Pr => pr(),
         Cmd::PrLite { format } => pr_lite(format),
         Cmd::Doctor { format } => doctor::run(&workspace_root_path(), format.into()),
@@ -1304,9 +1308,8 @@ const PUBLISH_CRATES: &[&str] = &[
 /// failure (see PR #565: `uselesskey-core-seed` was listed before its owner
 /// `uselesskey-core`).
 ///
-/// `publish-check` uses `cargo package --no-verify` for its dry-runs, which
-/// resolves workspace deps against local paths and therefore does NOT catch this
-/// class of bug. This function closes that gap by inspecting `cargo metadata`
+/// Cargo orders sibling crates itself in a multi-package dry run. The release
+/// loop uses the list order, so we check that separately using `cargo metadata`
 /// and asserting that every (crate, workspace-dep) pair where both are in
 /// `PUBLISH_CRATES` has the dep listed earlier.
 ///
@@ -1396,28 +1399,23 @@ fn verify_publish_order_is_topological() -> Result<()> {
     Ok(())
 }
 
-fn publish_check() -> Result<()> {
+fn publish_check(allow_dirty: bool) -> Result<()> {
     verify_publish_order_is_topological()?;
     verify_no_versioned_publish_false_deps()?;
-    for name in PUBLISH_CRATES {
-        let output = Command::new("cargo")
-            .args(["publish", "--dry-run", "-p", name])
-            .output()
-            .with_context(|| format!("failed to spawn cargo publish --dry-run for {name}"))?;
-
-        if output.status.success() {
-            continue;
-        }
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if is_unpublished_workspace_dep_error(&stderr) {
-            eprintln!(
-                "  [warn] {name} publish check: skipped (workspace dep not yet on crates.io)"
-            );
-            continue;
-        }
-        bail!("cargo publish --dry-run -p {name} failed:\n{stderr}");
+    let output = PackageCheck::DryRun
+        .command(allow_dirty)
+        .output()
+        .context("failed to spawn cargo publish --dry-run")?;
+    if output.status.success() {
+        return Ok(());
     }
-    Ok(())
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if is_unpublished_workspace_dep_error(&stderr) {
+        bail!(
+            "cargo publish --dry-run could not resolve a dependency. Check the public crate list and sibling version requirements.\n{stderr}"
+        );
+    }
+    bail!("cargo publish --dry-run failed:\n{stderr}")
 }
 
 /// Reject `[workspace.dependencies]` entries that declare a `version`
@@ -1977,35 +1975,35 @@ fn run_publish_preflight(runner: &mut receipt::Runner, allow_dirty: bool) -> Res
     runner.step("preflight:public-surface", None, || {
         public_surface::public_surface_cmd(PUBLISH_CRATES)
     })?;
-    let mut first_err: Option<anyhow::Error> = None;
-    for name in PUBLISH_CRATES {
-        let step_name = format!("preflight:package:{name}");
-        if let Err(e) = runner.step(&step_name, None, || {
-            let mut cmd = Command::new("cargo");
-            cmd.args(["package", "--no-verify", "-p", name]);
-            if allow_dirty {
-                cmd.arg("--allow-dirty");
-            }
-            let output = cmd.output().context("failed to spawn cargo package")?;
-            if output.status.success() {
-                return Ok(());
-            }
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            // Tolerate crates.io resolution errors for workspace siblings
-            // that haven't been published to crates.io yet.
-            if is_unpublished_workspace_dep_error(&stderr) {
-                eprintln!("  [warn] {name}: skipped (workspace dep not yet on crates.io)");
-                return Ok(());
-            }
-            bail!("cargo package --no-verify -p {name} failed:\n{stderr}");
-        }) && first_err.is_none()
-        {
-            first_err = Some(e);
+    runner.step(
+        "preflight:package",
+        Some(format!("{} crates", PUBLISH_CRATES.len())),
+        || run(&mut PackageCheck::Archive.command(allow_dirty)),
+    )
+}
+
+// A single invocation lets Cargo stage the selected siblings in its temporary
+// registry. Packaging them individually can resolve an older release against
+// the workspace lockfile, even when the local sibling has the same version.
+enum PackageCheck {
+    Archive,
+    DryRun,
+}
+
+impl PackageCheck {
+    fn command(self, allow_dirty: bool) -> Command {
+        let mut cmd = Command::new("cargo");
+        cmd.args(match self {
+            Self::Archive => ["package", "--no-verify"],
+            Self::DryRun => ["publish", "--dry-run"],
+        });
+        if allow_dirty {
+            cmd.arg("--allow-dirty");
         }
-    }
-    match first_err {
-        Some(e) => Err(e),
-        None => Ok(()),
+        for name in PUBLISH_CRATES {
+            cmd.args(["-p", name]);
+        }
+        cmd
     }
 }
 
@@ -2435,19 +2433,16 @@ fn run_pr_lite_steps(
         || public_surface::public_surface_cmd(PUBLISH_CRATES),
     )?;
 
+    let local_dry_run = &["cargo", "xtask", "publish-check", "--allow-dirty"];
     if plan.run_publish_preflight {
-        pr_lite_run_step(
-            receipt,
-            "publish-check",
-            &["cargo", "xtask", "publish-check"],
-            &[],
-            publish_check,
-        )?;
+        pr_lite_run_step(receipt, "publish-check", local_dry_run, &[], || {
+            publish_check(true)
+        })?;
     } else {
         pr_lite_skip(
             receipt,
             "publish-check",
-            &["cargo", "xtask", "publish-check"],
+            local_dry_run,
             "no Cargo manifest or lockfile changes",
             &[],
         );
@@ -2574,24 +2569,19 @@ fn run_pr_lite_steps(
         );
     }
 
+    // cargo-fuzz uses nightly sanitizer flags. The workspace's pinned compiler
+    // is stable, so use the same toolchain as the full CI fuzz step.
+    let fuzz_build = &["cargo", "+nightly", "fuzz", "build"];
     if plan.run_fuzz {
         if cargo_fuzz_available() {
-            pr_lite_run_step(
-                receipt,
-                "fuzz-build",
-                &["cargo", "fuzz", "build"],
-                &[],
-                || {
-                    let mut cmd = Command::new("cargo");
-                    cmd.args(["fuzz", "build"]);
-                    run(&mut cmd)
-                },
-            )?;
+            pr_lite_run_step(receipt, "fuzz-build", fuzz_build, &[], || {
+                run(Command::new(fuzz_build[0]).args(&fuzz_build[1..]))
+            })?;
         } else {
             pr_lite_skip(
                 receipt,
                 "fuzz-build",
-                &["cargo", "fuzz", "build"],
+                fuzz_build,
                 "cargo-fuzz is not installed",
                 &[],
             );
@@ -2600,7 +2590,7 @@ fn run_pr_lite_steps(
         pr_lite_skip(
             receipt,
             "fuzz-build",
-            &["cargo", "fuzz", "build"],
+            fuzz_build,
             "no fuzz-owned paths changed",
             &[],
         );
@@ -4436,9 +4426,7 @@ fn run_pr_plan(
         runner.skip("preflight:metadata", reason.clone());
         runner.skip("preflight:doc-versions", reason.clone());
         runner.skip("preflight:public-surface", reason.clone());
-        for name in PUBLISH_CRATES {
-            runner.skip(&format!("preflight:package:{name}"), reason.clone());
-        }
+        runner.skip("preflight:package", reason);
         return Ok(());
     }
 
@@ -4545,12 +4533,7 @@ fn run_pr_plan(
         runner.skip("preflight:metadata", Some("no cargo changes".into()));
         runner.skip("preflight:doc-versions", Some("no cargo changes".into()));
         runner.skip("preflight:public-surface", Some("no cargo changes".into()));
-        for name in PUBLISH_CRATES {
-            runner.skip(
-                &format!("preflight:package:{name}"),
-                Some("no cargo changes".into()),
-            );
-        }
+        runner.skip("preflight:package", Some("no cargo changes".into()));
     }
 
     Ok(())
@@ -8768,6 +8751,28 @@ end_of_record
         let first = PUBLISH_CRATES[0];
         let idx = resolve_start_index(Some(first), false).unwrap();
         assert_eq!(idx, 0);
+    }
+
+    #[test]
+    fn package_checks_select_all_siblings_and_never_upload() {
+        for allow_dirty in [false, true] {
+            for (check, options) in [
+                (PackageCheck::Archive, ["package", "--no-verify"]),
+                (PackageCheck::DryRun, ["publish", "--dry-run"]),
+            ] {
+                let cmd = check.command(allow_dirty);
+                let args: Vec<_> = cmd.get_args().filter_map(|arg| arg.to_str()).collect();
+                assert_eq!(cmd.get_program(), "cargo");
+                assert_eq!(&args[..2], &options);
+                assert_eq!(args.contains(&"--allow-dirty"), allow_dirty);
+                let packages: Vec<_> = args
+                    .windows(2)
+                    .filter(|pair| pair[0] == "-p")
+                    .map(|pair| pair[1])
+                    .collect();
+                assert_eq!(packages, PUBLISH_CRATES);
+            }
+        }
     }
 
     #[test]
