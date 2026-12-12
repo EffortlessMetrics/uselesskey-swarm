@@ -27,6 +27,7 @@ uselesskey-feature-grid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+yaml_serde = "0.10.7"
 
 [lints]
 workspace = true
