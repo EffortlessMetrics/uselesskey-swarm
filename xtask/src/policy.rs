@@ -2899,6 +2899,7 @@ mod tests {
             "cargo test -p xtask routed_",
             "cargo test -p xtask workflow_validation_uses_pinned_offline_jactionlint",
             "cargo test -p xtask workflow_hygiene_guard",
+            "cargo xtask no-panic check",
             "bash ci/check-bare-self-hosted.sh .github/workflows",
         ] {
             let step = format!("        run: {command}");
