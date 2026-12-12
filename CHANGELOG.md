@@ -53,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `near_miss_tampered_payload()` now keeps the original signed headers and
+  changes only the delivered body. The 0.10.0 implementation signed the
+  changed body again. Update snapshots of this negative fixture. Valid
+  fixtures, derivation, and the CLI webhook bundle are unchanged.
+
 - `cargo xtask` now reports a missing external tool by name, with its install
   command when one is known, instead of failing with a bare `failed to spawn
   command` / `No such file or directory`. `cargo xtask ci` on a machine without

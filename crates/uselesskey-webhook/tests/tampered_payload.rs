@@ -42,7 +42,7 @@ fn verify_stripe(
     payload: &str,
     headers: &BTreeMap<String, String>,
     now: i64,
-    tolerance_secs: i64,
+    tolerance_secs: u64,
 ) -> bool {
     let Some(signature) = headers.get("Stripe-Signature") else {
         return false;
@@ -59,7 +59,7 @@ fn verify_stripe(
     let (Some(timestamp), Some(digest)) = (timestamp, digest) else {
         return false;
     };
-    if (now - timestamp).abs() > tolerance_secs {
+    if now.abs_diff(timestamp) > tolerance_secs {
         return false;
     }
     verify_hmac(secret, &format!("{timestamp}.{payload}"), digest)
@@ -70,7 +70,7 @@ fn verify_slack(
     payload: &str,
     headers: &BTreeMap<String, String>,
     now: i64,
-    tolerance_secs: i64,
+    tolerance_secs: u64,
 ) -> bool {
     let Some(timestamp) = headers
         .get("X-Slack-Request-Timestamp")
@@ -84,7 +84,7 @@ fn verify_slack(
     else {
         return false;
     };
-    if (now - timestamp).abs() > tolerance_secs {
+    if now.abs_diff(timestamp) > tolerance_secs {
         return false;
     }
     verify_hmac(secret, &format!("v0:{timestamp}:{payload}"), digest)
@@ -118,8 +118,33 @@ fn assert_tampered_payload_case(profile: WebhookProfile) -> TestResult {
         "valid fixture must verify",
     )?;
 
+    let wrong = valid.near_miss_wrong_secret();
+    ensure(
+        !verify_fixture(
+            profile,
+            &valid.secret,
+            &wrong.payload,
+            &wrong.headers,
+            valid.timestamp,
+        ),
+        "wrong-secret header must fail with the configured secret",
+    )?;
+    ensure(
+        verify_fixture(
+            profile,
+            &wrong.secret,
+            &wrong.payload,
+            &wrong.headers,
+            valid.timestamp,
+        ),
+        "wrong-secret header must still be well formed",
+    )?;
+
     let tampered = valid.near_miss_tampered_payload();
-    ensure(tampered.secret == valid.secret, "tamper must preserve secret")?;
+    ensure(
+        tampered.secret == valid.secret,
+        "tamper must preserve secret",
+    )?;
     ensure(
         tampered.timestamp == valid.timestamp,
         "tamper must preserve timestamp",
@@ -158,9 +183,18 @@ fn assert_tampered_payload_case(profile: WebhookProfile) -> TestResult {
     )?;
 
     let valid_again = fx.webhook(profile, "service", WebhookPayloadSpec::Canonical);
-    ensure(valid_again.secret == valid.secret, "positive secret must stay stable")?;
-    ensure(valid_again.payload == valid.payload, "positive payload must stay stable")?;
-    ensure(valid_again.headers == valid.headers, "positive headers must stay stable")?;
+    ensure(
+        valid_again.secret == valid.secret,
+        "positive secret must stay stable",
+    )?;
+    ensure(
+        valid_again.payload == valid.payload,
+        "positive payload must stay stable",
+    )?;
+    ensure(
+        valid_again.headers == valid.headers,
+        "positive headers must stay stable",
+    )?;
     ensure(
         valid_again.timestamp == valid.timestamp,
         "positive timestamp must stay stable",

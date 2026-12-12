@@ -267,8 +267,8 @@ mod tests {
         ));
 
         let tampered = st.near_miss_tampered_payload();
-        assert_eq!(tampered.headers, st.headers);
-        assert_eq!(tampered.signature_input, st.signature_input);
+        assert!(tampered.headers == st.headers);
+        assert!(tampered.signature_input == st.signature_input);
         assert!(!verify_stripe(
             &st.secret,
             &tampered.payload,
@@ -286,17 +286,16 @@ mod tests {
     }
 
     #[test]
-    fn debug_redacts_secret() {
-        let fx = Factory::random();
-        let fixture = fx.webhook_slack("debug", WebhookPayloadSpec::Canonical);
-        let out = format!("{fixture:?}");
-        assert!(!out.contains(&fixture.secret));
-        assert!(out.contains("WebhookFixture"));
-
-        let near_miss = fixture.near_miss_wrong_secret();
-        let out = format!("{near_miss:?}");
-        assert!(!out.contains(&near_miss.secret));
-        assert!(out.contains("NearMissWebhookFixture"));
+    fn debug_omits_raw_body_signature_and_secret() {
+        let marker = "private-body-marker";
+        let spec = WebhookPayloadSpec::Raw(marker.to_owned());
+        let valid = Factory::random().webhook_slack("debug", spec.clone());
+        let tampered = valid.near_miss_tampered_payload();
+        let debug = format!("{spec:?} {valid:?} {tampered:?}");
+        assert!(debug.contains("TamperedPayload"));
+        assert!(!debug.contains(marker));
+        assert!(!debug.contains(&valid.secret));
+        assert!(!debug.contains("X-Slack-Signature"));
     }
 
     #[test]
@@ -452,17 +451,17 @@ mod tests {
             assert_eq!(wrong_secret.scenario, NearMissScenario::WrongSecret);
             assert_eq!(wrong_secret.profile, fixture.profile);
             assert_eq!(wrong_secret.payload, fixture.payload);
-            assert_ne!(wrong_secret.secret, fixture.secret);
+            assert!(wrong_secret.secret != fixture.secret);
             assert!(wrong_secret.secret.ends_with("_wrong"));
 
             let tampered = fixture.near_miss_tampered_payload();
             assert_eq!(tampered.scenario, NearMissScenario::TamperedPayload);
             assert_eq!(tampered.profile, fixture.profile);
-            assert_eq!(tampered.secret, fixture.secret);
-            assert_eq!(tampered.payload, format!("{}\n", fixture.payload));
-            assert_eq!(tampered.headers, fixture.headers);
+            assert!(tampered.secret == fixture.secret);
+            assert!(tampered.payload == format!("{}\n", fixture.payload));
+            assert!(tampered.headers == fixture.headers);
             assert_eq!(tampered.timestamp, fixture.timestamp);
-            assert_eq!(tampered.signature_input, fixture.signature_input);
+            assert!(tampered.signature_input == fixture.signature_input);
 
             match fixture.profile {
                 WebhookProfile::GitHub => {
@@ -671,26 +670,22 @@ mod tests {
         let gh = fx.webhook_github("svc", WebhookPayloadSpec::Canonical);
         let gh_tampered = gh.near_miss_tampered_payload();
         assert_eq!(gh_tampered.scenario, NearMissScenario::TamperedPayload);
-        assert_ne!(gh_tampered.payload, gh.payload);
-        assert_eq!(gh_tampered.headers, gh.headers);
-        assert_eq!(gh_tampered.signature_input, gh.signature_input);
+        assert!(gh_tampered.payload != gh.payload);
+        assert!(gh_tampered.headers == gh.headers);
+        assert!(gh_tampered.signature_input == gh.signature_input);
         assert!(!verify_github(
             &gh.secret,
             &gh_tampered.payload,
             &gh_tampered.headers
         ));
-        assert!(verify_github(
-            &gh.secret,
-            &gh.payload,
-            &gh_tampered.headers
-        ));
+        assert!(verify_github(&gh.secret, &gh.payload, &gh_tampered.headers));
 
         let sl = fx.webhook_slack("svc", WebhookPayloadSpec::Canonical);
         let sl_tampered = sl.near_miss_tampered_payload();
         assert_eq!(sl_tampered.scenario, NearMissScenario::TamperedPayload);
-        assert_ne!(sl_tampered.payload, sl.payload);
-        assert_eq!(sl_tampered.headers, sl.headers);
-        assert_eq!(sl_tampered.signature_input, sl.signature_input);
+        assert!(sl_tampered.payload != sl.payload);
+        assert!(sl_tampered.headers == sl.headers);
+        assert!(sl_tampered.signature_input == sl.signature_input);
         assert!(!verify_slack(
             &sl.secret,
             &sl_tampered.payload,
@@ -935,7 +930,7 @@ mod tests {
             assert!(dbg.contains("WebhookFixture"));
             assert!(
                 !dbg.contains(&fixture.secret),
-                "Debug for {profile:?} must not leak secret: {dbg}"
+                "Debug for {profile:?} must not leak secret"
             );
         }
     }
@@ -958,7 +953,7 @@ mod tests {
             assert!(dbg.contains("NearMissWebhookFixture"));
             assert!(
                 !dbg.contains(&fixture.secret),
-                "Debug for {:?} must not leak secret: {dbg}",
+                "Debug for {:?} must not leak secret",
                 fixture.scenario
             );
         }

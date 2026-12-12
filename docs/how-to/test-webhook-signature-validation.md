@@ -28,6 +28,13 @@ assert_eq!(wrong_secret.scenario, NearMissScenario::WrongSecret);
 assert_eq!(tampered.scenario, NearMissScenario::TamperedPayload);
 ```
 
+Verify the raw request body with the original configured secret. In this
+checkout, `near_miss_tampered_payload()` retains the original headers and
+signed input while appending a newline to the delivered body. The helper
+in 0.10.0 re-signed the changed bytes. When using that version, keep the
+valid headers and append the newline to a copy of the body yourself.
+The CLI bundle already preserves the original signature.
+
 ## Next pre-1.0 minor helpers
 
 The current repository checkout also provides two deterministic rejection
