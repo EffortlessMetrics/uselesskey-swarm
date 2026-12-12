@@ -11,7 +11,7 @@ linked_specs = ["USELESSKEY-SPEC-0005", "USELESSKEY-SPEC-0023"]
 linked_adrs = ["USELESSKEY-ADR-0003"]
 linked_plan = ".rails/lanes/RAILS-LANE-0002-quality-runway/implementation-plan.md"
 support_tier_impact = "none"
-policy_impact = "CI check-policy activation only through issue #633"
+policy_impact = "CI role changes deferred to #633 and #680–#685"
 
 objective = """
 Restore a trustworthy merge runway and serially land the selected security,
@@ -22,7 +22,7 @@ proof, accurate live links, and cleanup after every disposition.
 end_state = [
   "Newest main-full and Source of Truth proof is healthy before ordinary merges.",
   "Selected reviewed drafts are merged or explicitly disposed in dependency order.",
-  "Issue #633 implementation and activation land as separate atomic PRs.",
+  "Issue #633 is reconciled with the current lifecycle before any activation.",
   "Stale no-panic baseline entries from retired mutation tooling are removed without a broad reset.",
   "Patch and major dependency queues have attributable proof or builder-ready migration issues.",
   "A Rails closeout records evidence, remaining work, and lane cleanup.",
@@ -46,7 +46,7 @@ adr = ""
 implementation_plan = ".rails/lanes/RAILS-LANE-0002-quality-runway/implementation-plan.md"
 support_tier_impact = "none"
 policy_impact = "none"
-blocks = ["security-advisory-floor"]
+blocks = ["ci-check-policy-pr-a", "dependency-blake3-623"]
 scope = "Resolve or verify the CX53 main-full capacity incident before ordinary merges resume."
 source_links = ["https://github.com/EffortlessMetrics/uselesskey-swarm/issues/585"]
 blocked_by = ["Issue #585 remains open and newest main proof must be current."]
@@ -58,10 +58,11 @@ proof = [
 non_goals = ["Do not label a main run or weaken runner disk guards."]
 claim_boundary = "A pass establishes current merge-runway posture, not release readiness or permanent runner capacity."
 rollback = "Keep downstream items blocked if proof remains hold, investigate, or unknown."
+evidence = "No successful current private main gate observed at the 2026-12-12 reconciliation."
 
 [[work_item]]
 id = "security-advisory-floor"
-status = "blocked"
+status = "done"
 proposal = "RAILS-PROP-0001"
 spec = "USELESSKEY-SPEC-0005"
 adr = ""
@@ -74,7 +75,7 @@ source_links = [
   "https://github.com/EffortlessMetrics/uselesskey-swarm/issues/636",
   "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/637",
 ]
-blocked_by = ["restore-main-full-proof"]
+blocked_by = []
 proof = [
   "cargo audit --ignore RUSTSEC-2023-0071",
   "cargo xtask deny",
@@ -85,6 +86,7 @@ proof = [
 non_goals = ["Do not widen the accepted RSA advisory boundary or edit manifests."]
 claim_boundary = "Proves the selected lockfile clears RUSTSEC-2026-0185 while the accepted RSA advisory remains disclosed."
 rollback = "Revert the lockfile-only squash and reopen issue #636 if the advisory returns."
+evidence = "PR #637 landed as b23f81d. Patched Quinn protocol and UDP entries verified independently of the open runner incident."
 
 [[work_item]]
 id = "ci-check-policy-pr-a"
@@ -96,65 +98,60 @@ implementation_plan = ".rails/lanes/RAILS-LANE-0002-quality-runway/implementatio
 support_tier_impact = "none"
 policy_impact = "none"
 blocks = ["ci-check-policy-pr-b"]
-scope = "Land the local CI check-policy synchronization checker without activation."
+scope = "Compare #639 against the reduced lifecycle before reusing its checker."
 source_links = [
   "https://github.com/EffortlessMetrics/uselesskey-swarm/issues/633",
+  "https://github.com/EffortlessMetrics/uselesskey-swarm/issues/680",
   "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/639",
 ]
-blocked_by = ["security-advisory-floor"]
+blocked_by = [
+  "security-advisory-floor",
+  "restore-main-full-proof",
+  "Current lifecycle decision in #633 and #680–#685.",
+]
 proof = [
-  "cargo test -p xtask ci_check_policy",
-  "cargo xtask check-ci-check-policy",
-  "cargo xtask check-doc-artifacts",
-  "cargo xtask spec-check --strict",
-  "cargo xtask docs-sync --check",
-  "cargo clippy -p xtask --all-targets -- -D warnings",
-  "git diff --check",
+  "Review the active workflow, role map and current #633 requirements together.",
+  "Run the selected lifecycle checker tests only after its owner confirms the new identities.",
 ]
 non_goals = ["Do not edit workflow or policy activation files in PR A."]
 claim_boundary = "Proves checked-revision synchronization, not hosted execution or branch protection."
 rollback = "Revert checker code and its SPEC/status documentation together."
+evidence = "The old routed checker plan was superseded. No activation is authorized by this record."
 
 [[work_item]]
 id = "ci-check-policy-pr-b"
-status = "queued"
+status = "blocked"
 proposal = "RAILS-PROP-0001"
 spec = "USELESSKEY-SPEC-0023"
 adr = ""
 implementation_plan = ".rails/lanes/RAILS-LANE-0002-quality-runway/implementation-plan.md"
 support_tier_impact = "none"
 policy_impact = "policy/ci-checks.toml"
-blocks = ["aws-lc-import-cfg"]
-scope = "Activate the merged checker in Source of Truth CI and policy ownership atomically."
+blocks = []
+scope = "Await the reduced check-role contract and the owner of its activation."
 source_links = ["https://github.com/EffortlessMetrics/uselesskey-swarm/issues/633"]
 blocked_by = ["ci-check-policy-pr-a"]
-proof = [
-  "cargo xtask check-ci-check-policy",
-  "cargo test -p xtask source_of_truth_workflow_keeps_pr_checks_on_hosted_runner",
-  "cargo test -p xtask workflow_hygiene_guard",
-  "bash ci/check-bare-self-hosted.sh .github/workflows",
-  "git diff --check",
-]
-non_goals = ["Do not promote Source of Truth Advisory or weaken continue-on-error."]
+proof = ["Verify the selected roles against current lifecycle evidence per #633 and #685."]
+non_goals = ["Do not revive historical required checks from the old activation plan."]
 claim_boundary = "Proves atomic workflow/policy activation on the checked revision, not live branch protection."
-rollback = "Revert the workflow step and matching policy command together; keep issue #633 open until verified."
+rollback = "Revert the matched activation and policy change together if the current owner requests a rollback."
 
 [[work_item]]
 id = "aws-lc-import-cfg"
-status = "queued"
+status = "blocked"
 proposal = "RAILS-PROP-0001"
 spec = "USELESSKEY-SPEC-0005"
 adr = ""
 implementation_plan = ".rails/lanes/RAILS-LANE-0002-quality-runway/implementation-plan.md"
 support_tier_impact = "none"
 policy_impact = "none"
-blocks = ["mutation-doc-source-truth", "dependency-aws-lc-630"]
-scope = "Land the reviewed cfg-local property-test imports."
+blocks = ["dependency-aws-lc-630"]
+scope = "Verify the remaining Windows combinations for the landed AWS-LC gates."
 source_links = [
   "https://github.com/EffortlessMetrics/uselesskey-swarm/issues/638",
   "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/640",
 ]
-blocked_by = ["ci-check-policy-pr-b"]
+blocked_by = ["Native Windows verification in #638."]
 proof = [
   "rustc --test crates/uselesskey-aws-lc-rs/tests/prop_tests.rs --crate-name prop_tests_no_features --edition 2024 --emit metadata --out-dir target -D warnings",
   "rustc --test crates/uselesskey-aws-lc-rs/tests/prop_tests.rs --crate-name prop_tests_all_features_no_nasm --edition 2024 --emit metadata --out-dir target -D warnings --cfg 'feature=\"native\"' --cfg 'feature=\"rsa\"' --cfg 'feature=\"ecdsa\"' --cfg 'feature=\"ed25519\"'",
@@ -165,10 +162,11 @@ proof = [
 non_goals = ["Do not install or fake NASM, edit build.rs, or add lint allowances."]
 claim_boundary = "Direct changed-target compilation proves the inactive no-feature and Windows/no-has_nasm cfg shapes; exact-head NASM-capable hosted property execution is required for active modules. Local no-NASM cargo clippy/test --all-targets remains not proven because upstream aws-lc-sys stops before Rust linting."
 rollback = "Revert the import-localization squash without adding an allowance."
+evidence = "PR #640 landed as aa0de6c. Linux feature proof and cross-target checks do not establish native Windows execution."
 
 [[work_item]]
 id = "mutation-doc-source-truth"
-status = "queued"
+status = "done"
 proposal = "RAILS-PROP-0001"
 spec = "USELESSKEY-SPEC-0005"
 adr = ""
@@ -178,7 +176,7 @@ policy_impact = "none"
 blocks = ["stale-no-panic-baseline-after-618"]
 scope = "Land the reviewed removal of stale mutation-lane operational guidance."
 source_links = ["https://github.com/EffortlessMetrics/uselesskey-swarm/pull/631"]
-blocked_by = ["aws-lc-import-cfg"]
+blocked_by = []
 proof = [
   "cargo xtask docs-sync --check",
   "cargo xtask typos",
@@ -188,10 +186,11 @@ proof = [
 non_goals = ["Do not restore mutation tooling or rewrite historical records."]
 claim_boundary = "Proves active documentation matches committed mutation-tooling removal, not historical mutation adequacy."
 rollback = "Revert the docs-only squash if active guidance becomes inaccurate."
+evidence = "PR #631 landed as 31d8380. See the PR for the documentation checks."
 
 [[work_item]]
 id = "stale-no-panic-baseline-after-618"
-status = "queued"
+status = "done"
 proposal = "RAILS-PROP-0001"
 spec = "USELESSKEY-SPEC-0005"
 adr = ""
@@ -203,25 +202,24 @@ scope = "Remove only no-panic baseline rows whose selectors disappeared with ret
 source_links = [
   "https://github.com/EffortlessMetrics/uselesskey-swarm/issues/643",
   "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/618",
+  "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/653",
+  "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/698",
 ]
 blocked_by = ["mutation-doc-source-truth"]
 proof = [
-  "The 5 stale-baseline entries map to 4 fully removed selector rows plus 1 partially used row whose expected count is reduced; baseline=1990/1994 means 1990 unique hit rows out of 1994 total baseline rows.",
-  "Before refresh: cargo xtask check-no-panic-family; expect 3414 findings, 14 allowlisted, 3400 baselined, 0 new-debt, 5 stale-baseline, 0 expired, baseline=1990/1994.",
-  "cargo xtask no-panic baseline",
-  "Never use cargo xtask no-panic baseline --reset for this cleanup.",
-  "After refresh: cargo xtask check-no-panic-family; expect 3414 findings, 14 allowlisted, 3400 baselined, 0 new-debt, 0 stale-baseline, 0 expired, baseline=1990/1990.",
-  "Require git status --short to name only policy/no-panic-baseline.toml before commit.",
-  "git diff --check -- policy/no-panic-baseline.toml",
+  "On the historical source only, compare cargo xtask no-panic baseline without a reset with 8cf2060.",
+  "Compare the four removed rows and the lowered count in dd8fc76.",
   "cargo xtask check-no-panic-family",
+  "git diff --check",
 ]
 non_goals = ["Do not use --reset, absorb new debt, edit the allowlist, or commit any file except policy/no-panic-baseline.toml."]
 claim_boundary = "Proves stale selector removal and current checker consistency, not a zero-panic repository."
 rollback = "Restore only a removed row if its exact source selector returns."
+evidence = "PR #698 includes the five selector corrections alongside separate reductions. The implementation plan records both the expired historical allowances and the clean check on af698d3."
 
 [[work_item]]
 id = "coverage-install-action-contract-642"
-status = "queued"
+status = "done"
 proposal = "RAILS-PROP-0001"
 spec = "USELESSKEY-SPEC-0005"
 adr = ""
@@ -229,30 +227,29 @@ implementation_plan = ".rails/lanes/RAILS-LANE-0002-quality-runway/implementatio
 support_tier_impact = "none"
 policy_impact = "none"
 blocks = ["dependency-install-action-647"]
-scope = "Repair the Rust-only coverage install-action SHA and rejected mutable-tag contract from issue #642 before refreshing PR #647."
+scope = "Allow only the legacy or fully pinned pair during the two-file transition."
 source_links = [
   "https://github.com/EffortlessMetrics/uselesskey-swarm/issues/642",
-  "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/647",
+  "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/703",
 ]
 blocked_by = ["stale-no-panic-baseline-after-618"]
 proof = [
-  "Change only xtask/src/policy.rs: expected coverage action SHA 1beb33eee6d086258184383af9a538940be190ed to 288e746965032cfcc232e09af2daf5f23c14d780 and adjacent rejected mutable tag v2.85.6 to v2.86.1.",
-  "The focused coverage contract is expected to fail against current workflow pins (coverage SHA 1beb33eee6d086258184383af9a538940be190ed and rejected tag v2.85.6); execute and pass it only after workflow-only PR #647 refreshes both pins.",
-  "Treat #642 and #647 as one coordinated merge pair: do not merge #642 until #647 is staged for immediate refresh from the #642-containing main; after #642 merges, do not make an ordinary merge or claim current-main proof until refreshed #647 is validated and merged.",
-  "cargo test -p xtask routed_rust_workflow_uses_org_runner_discovery_and_capacity_contract",
+  "cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch",
+  "cargo test -p xtask install_action",
+  "cargo test -p xtask routed_",
+  "cargo clippy -p xtask --all-targets -- -D warnings",
   "cargo test -p xtask workflow_hygiene_guard",
   "bash ci/check-bare-self-hosted.sh .github/workflows",
-  "cargo clippy -p xtask --all-targets -- -D warnings",
   "git diff --check",
-  "Close issue #642 only after the Rust-only prerequisite is merged and verified on main.",
 ]
-non_goals = ["Do not edit or refresh workflow files, PR #647, runner routing, permissions, triggers, branch protection, or release surfaces in this prerequisite.", "Do not claim green main proof during the coordinated #642/#647 transition; current-main proof begins only after both pair members land."]
-claim_boundary = "Proves the Rust-only policy expectation update and independent routed-workflow, hygiene, bare-self-hosted, Clippy, and diff guards; it does not prove the focused workflow contract until PR #647 refreshes the workflow pins, execute coverage, future tags, runner capacity, or release readiness."
-rollback = "Revert the xtask/src/policy.rs SHA/tag expectation pair together if the workflow pin rolls back; do not weaken or delete the coverage contract."
+non_goals = ["Keep workflow edits in a separate review."]
+claim_boundary = "The temporary Rust contract checked both pairs and rejected mixed and duplicate uses."
+rollback = "Keep the staged contract until both installer references agree."
+evidence = "PR #703 landed as 02ef564 before workflow activation."
 
 [[work_item]]
 id = "dependency-install-action-647"
-status = "queued"
+status = "done"
 proposal = "RAILS-PROP-0001"
 spec = "USELESSKEY-SPEC-0005"
 adr = ""
@@ -260,29 +257,28 @@ implementation_plan = ".rails/lanes/RAILS-LANE-0002-quality-runway/implementatio
 support_tier_impact = "none"
 policy_impact = "none"
 blocks = ["cleanup-install-action-651"]
-scope = "Freshness-review and disposition install-action patch PR #647."
+scope = "Pin both installers to the verified v2.90.2 commit and execute the focused test in hosted workflow validation."
 source_links = [
   "https://github.com/EffortlessMetrics/uselesskey-swarm/issues/642",
-  "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/647",
+  "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/705",
+  "https://github.com/EffortlessMetrics/uselesskey-swarm/actions/runs/48952953533/job/150564288554",
 ]
 blocked_by = ["coverage-install-action-contract-642"]
 proof = [
-  "After issue #642's Rust-only prerequisite merges, refresh or retrigger the workflow-only PR #647 head so coverage.yml uses taiki-e/install-action@288e746965032cfcc232e09af2daf5f23c14d780 and em-ci-routed-rust.yml uses taiki-e/install-action@v2.86.1.",
-  "This is the second half of a coordinated #642/#647 merge pair: refresh #647 from the #642-containing main, validate it, and merge it immediately after #642; do not make an ordinary merge or claim current-main proof between the pair members.",
-  "During refreshed PR #647, add cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch to both the route local-reproduction list and the hosted workflow-validation job.",
   "cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch",
+  "Confirm the focused test executed on the selected workflow route.",
   "cargo test -p xtask workflow_hygiene_guard",
   "bash ci/check-bare-self-hosted.sh .github/workflows",
-  "Require the exact-head hosted workflow-validation steps to show the focused coverage contract executed and passed, Uselesskey Workflow Validation on GitHub Hosted success, normalized Uselesskey Rust Small Result success, and inspected Source of Truth Advisory success.",
   "git diff --check",
 ]
-non_goals = ["Do not merge PR #647 with a stale hard-coded coverage SHA, mix Rust and workflow changes, or widen workflow permissions, triggers, or runner routing."]
-claim_boundary = "Proves the exact v2.86.1 tag/SHA pair, focused coverage contract, workflow routing, and hygiene only after the refreshed #647 head is checked; it does not prove future install-action tags or coverage execution."
-rollback = "Revert PR #647's squash if the action update regresses the workflow."
+non_goals = ["Leave runner routing and permissions unchanged."]
+claim_boundary = "Confirms the configured installer pair and executed policy test only."
+rollback = "Restore the transitional Rust policy through review before reverting both pins together."
+evidence = "PR #705 landed as f543f8e. The historical work item ID refers to superseded PR #647. Job 150564288554 executed the focused contract and 11 routed tests."
 
 [[work_item]]
 id = "cleanup-install-action-651"
-status = "queued"
+status = "done"
 proposal = "RAILS-PROP-0001"
 spec = "USELESSKEY-SPEC-0005"
 adr = ""
@@ -290,26 +286,29 @@ implementation_plan = ".rails/lanes/RAILS-LANE-0002-quality-runway/implementatio
 support_tier_impact = "none"
 policy_impact = "none"
 blocks = ["dependency-blake3-623"]
-scope = "Reconcile the post-#647 workflow and Rust policy surfaces on one exact install-action identity and close the transitional proof gap."
+scope = "Reject the legacy pair and require the same immutable v2.90.2 revision for coverage and typos."
 source_links = [
   "https://github.com/EffortlessMetrics/uselesskey-swarm/issues/651",
   "https://github.com/EffortlessMetrics/uselesskey-swarm/issues/642",
-  "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/647",
+  "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/705",
+  "https://github.com/EffortlessMetrics/uselesskey-swarm/pull/706",
+  "https://github.com/EffortlessMetrics/uselesskey-swarm/actions/runs/48953899606/job/150567838305",
+  "https://github.com/EffortlessMetrics/uselesskey-swarm/actions/runs/48953899441/job/150567284757",
 ]
 blocked_by = ["dependency-install-action-647"]
 proof = [
-  "Start from post-#647 main and verify coverage.yml uses taiki-e/install-action@288e746965032cfcc232e09af2daf5f23c14d780, em-ci-routed-rust.yml rejects v2.86.1, and xtask/src/policy.rs recognizes the same exact pair.",
   "cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch",
-  "cargo test -p xtask routed_rust_workflow_uses_org_runner_discovery_and_capacity_contract",
-  "cargo test -p xtask workflow_hygiene_guard_accepts_current_workflows",
-  "bash ci/check-bare-self-hosted.sh .github/workflows",
+  "cargo test -p xtask install_action",
+  "cargo test -p xtask routed_",
   "cargo clippy -p xtask --all-targets -- -D warnings",
-  "Require the focused coverage contract to execute and pass in route-local reproduction and hosted workflow validation, followed by exact-head Uselesskey Rust Small Result and Source of Truth Advisory success.",
+  "cargo test -p xtask workflow_hygiene_guard",
+  "bash ci/check-bare-self-hosted.sh .github/workflows",
   "git diff --check",
 ]
-non_goals = ["Do not modify or reopen superseded PR #620, weaken action or runner assertions, change routing/permissions/branch protection, merge unrelated dependencies, or claim coverage upload, CX43/CX53 capacity, main-full, or release readiness."]
-claim_boundary = "Proves that post-#647 workflow and Rust policy surfaces agree on the exact v2.86.1 / 288e746965032cfcc232e09af2daf5f23c14d780 identity and that the focused coverage contract executes through both required validation routes; it does not prove capacity, coverage upload, main-full, branch protection, or future action updates."
-rollback = "Revert only the cleanup commit if it introduces drift; preserve the coherent post-#647 SHA/tag contract and leave the item NOT_PROVEN when hosted proof is unavailable."
+non_goals = ["No workflow edits or changes to protection rules."]
+claim_boundary = "Proves installer policy and execution on the selected routes. Coverage upload, runner capacity and release readiness remain separate."
+rollback = "Revert the cleanup through a reviewed Rust PR before changing both workflow references."
+evidence = "PR #706 landed as af698d3. The Rust result and advisory passed on the synchronized head. Both workflows require 3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2."
 
 [[work_item]]
 id = "dependency-blake3-623"
@@ -323,7 +322,7 @@ policy_impact = "none"
 blocks = ["dependency-base64-625"]
 scope = "Freshness-review and disposition blake3 patch PR #623."
 source_links = ["https://github.com/EffortlessMetrics/uselesskey-swarm/pull/623"]
-blocked_by = ["cleanup-install-action-651"]
+blocked_by = ["restore-main-full-proof", "cleanup-install-action-651"]
 proof = [
   "cargo test -p uselesskey-core --all-features",
   "cargo xtask deny",

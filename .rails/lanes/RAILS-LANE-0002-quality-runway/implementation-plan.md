@@ -11,7 +11,7 @@ Linked specs: USELESSKEY-SPEC-0005, USELESSKEY-SPEC-0023
 Linked ADRs: USELESSKEY-ADR-0003
 Linked lane: RAILS-LANE-0002
 Support-tier impact: none
-Policy impact: issue #633 activation slice only
+Policy impact: deferred pending the lifecycle decision in #633 and #680
 
 ## Objective
 
@@ -33,67 +33,60 @@ campaign without treating PR checks as main proof or widening any bounded seam.
 - Rails lane state: `.rails/lanes/RAILS-LANE-0002-quality-runway/lane.toml`
 - Main-proof incident: issue #585
 - Security repair: issue #636 and PR #637
-- CI policy seam: issue #633 and PR #639, followed by PR B
+- CI roles: #633 and #680–#685. The older #639 proposal is historical.
 - AWS-LC cfg repair: issue #638 and PR #640
 - Mutation-doc reconciliation: PR #631
 - Retired mutation source: merged PR #618
 - Dependency execution and migration links: recorded on the lane work items
 
-## PR-sized sequence
+## Disposition at `af698d3` on 2026-12-12
 
-1. Hold ordinary merges until issue #585's newest main-full proof is healthy and
-   `cargo xtask check-merge-queue` reports `pass`.
-2. Squash PR #637 to restore the `quinn-proto` advisory floor; close issue #636
-   only after the merge is verified.
-3. Squash PR #639 as issue #633 PR A. Keep issue #633 open.
-4. Build issue #633 PR B from fresh post-#639 main and atomically add the
-   checker to the Source of Truth workflow and policy-owned command list.
-5. Squash PR #640 only after direct changed-target cfg compilation passes and
-   an exact-head NASM-capable hosted runner executes the active property-test
-   modules. Record local no-NASM all-target Cargo proof as not proven because
-   upstream `aws-lc-sys` stops before Rust linting. Then close issue #638 after
-   verifying the merge.
-6. Freshness-review and squash PR #631 after the runway work is true on main.
-7. Execute issue #643 with normal `cargo xtask no-panic baseline` without
-   `--reset` to remove only
-   stale entries whose selectors disappeared in PR #618. Require the checker to
-   move from 5 to 0 stale-baseline entries while findings stay 3414,
-   allowlisted stays 14, baselined stays 3400, and new debt stays 0. Commit only
-   `policy/no-panic-baseline.toml` and require baseline-only diff proof. The five
-   stale entries map to four fully removed selector rows plus one partially used
-   row whose expected count is reduced; `baseline=1990/1994` means 1990 unique
-   hit rows out of 1994 total baseline rows.
-8. Stage the Rust-only PR for issue #642 as the first half of a coordinated
-   #642/#647 merge pair. Build and squash the Rust-only PR as a separate contract
-   prerequisite in `xtask/src/policy.rs`: replace the expected coverage SHA
-   `1beb33eee6d086258184383af9a538940be190ed` with
-   `288e746965032cfcc232e09af2daf5f23c14d780` and update the adjacent rejected
-   mutable tag from `v2.85.6` to `v2.86.1`. Against current main, the focused
-   coverage contract is expected to fail because the workflow pins remain old;
-   execute and pass that focused test only after workflow-only PR #647 refreshes
-   both workflow pins. For the Rust-only prerequisite, require the independent
-   routed-workflow, hygiene, bare-self-hosted, Clippy, and diff guards without
-   changing workflow files. Close issue #642 only after its Rust-only squash is
-   verified on main. Do not merge #642 until workflow-only #647 is staged for
-   immediate refresh; after #642 merges, do not make an ordinary merge or claim
-   current-main proof during the transition.
-9. Immediately after #642's Rust-only prerequisite merges, freshness-review and
-   refresh or retrigger the workflow-only PR #647 from the #642-containing main.
-   Add
-   `cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch`
-   to both the route local-reproduction list and the hosted workflow-validation
-   job. Require that focused contract plus workflow-validation, normalized, and
-   Source of Truth proof on the exact refreshed head. Squash #647 only after
-   that proof is green, merge #647 as the second pair member, then verify the
-   squash and newest current-main proof only after both pair members land before
-   marking the item complete or advancing.
-10. Execute cleanup issue #651 from post-#647 main. Verify the exact SHA/tag pair
-   across both workflow files and `xtask/src/policy.rs`, run the focused contract
-   through route-local and hosted validation, and require fresh exact-head
-   normalized and Source of Truth proof. Do not advance to dependency #623 until
-   this cleanup is green; leave it `NOT_PROVEN` if hosted proof is unavailable.
-11. Handle #623, #625, #627, and #630 serially after #651. Keep #630 after
-   PR #640 because they share the AWS-LC collision family.
+This plan is still a proposal in #641. The changes below landed independently.
+Their PR checks do not establish that the proposed sequence ran or that the
+shared runner recovered. Keep #585 open pending a successful current main
+run. Recheck the live queue and issue owners before selecting more work.
+
+1. #585 remains blocked. The latest observed private jobs had no runner.
+2. #637 landed in `b23f81d`. The lockfile selects `quinn-proto` 0.11.19
+   and `quinn-udp` 0.5.16. Its proof covers those two dependencies.
+3. #633 now points to #680 and #682–#685. Reassess checker design against
+   the actual reduced lifecycle before reusing anything from #639.
+4. Keep activation blocked. Do not activate the old routed check list.
+5. #640 landed in `aa0de6c`. #638 tracks remaining native Windows proof.
+6. #631 landed in `31d8380` and reconciled the retired mutation guidance.
+7. #698 landed in `dd8fc76` and includes #643's five selector corrections.
+   On `219fad7`, ordinary `cargo xtask no-panic baseline` reproduced
+   `8cf2060` from #653 apart from the generation date. Four removed rows
+   had counts 2, 1, 1 and 1. The shared row dropped from 11 to 8. Both
+   historical checks counted 3,414 findings, 14 allowlisted and 3,400
+   baselined. Stale entries fell from five to zero. Both checks failed
+   because three old allowances had expired by the replay date. The
+   combined changes on `af698d3` have 3,389 baselined findings and zero
+   allowlisted, expired, new or stale findings. No reset was needed.
+8. #703 landed in `02ef564` for #642. It allowed only two coherent pairs
+   while the Rust and workflow changes passed through separate reviews.
+9. #705 at `7aa6406739e262aa73791a754aff1366ad967f2c` landed in
+   `f543f8efe02a05857a007cad6ae7cb6dcd3d1f73`. Coverage and the routed
+   typos installer both use `3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2`
+   (v2.90.2). This supersedes #647, #654 and the mutable tag in #692.
+   The [workflow job](https://github.com/EffortlessMetrics/uselesskey-swarm/actions/runs/48952953533/job/150564288554)
+   ran the focused coverage contract and 11 routed tests. The focused
+   command is also in the route's local reproduction instructions.
+10. #706 at `6051ca54e7481d6f9b6f271bf19fa1989a0ba5ce` landed in
+    `af698d3435468fc1e7d68d27ab948aa2bef7d50e` for #651. It retired the
+    legacy pair. The focused coverage, four installer, 11 routed and two
+    hygiene tests passed locally. All 624 xtask tests passed. The
+    [hosted Rust job](https://github.com/EffortlessMetrics/uselesskey-swarm/actions/runs/48953899606/job/150567329773)
+    ran the workspace check. The [normalized result](https://github.com/EffortlessMetrics/uselesskey-swarm/actions/runs/48953899606/job/150567838305)
+    and [Source of Truth](https://github.com/EffortlessMetrics/uselesskey-swarm/actions/runs/48953899441/job/150567284757)
+    passed. The two executed jobs checked out `6b455b0`. The installer
+    transition is complete. No coverage upload or private runner is implied.
+
+## Remaining sequence
+
+11. Check the dependency versions on current main before considering
+    #623, #625, #627 and #630 individually. Retire superseded proposals
+    only after verifying the landed resolution and matching behavior.
 12. Qualify major migrations through maintainer issues: #632 for closed PR
     #621, #645 for PR #622, #646 for PR #624, #634 for closed PR #629, #635
     for closed PR #626, and #644 for PR #628.
