@@ -2558,6 +2558,9 @@ pub fn policy_report() -> Result<()> {
 // =============================================================================
 
 #[cfg(test)]
+mod install_action;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::process::Output;
@@ -2924,6 +2927,11 @@ mod tests {
         let workflow = fs::read_to_string(&workflow_path)
             .with_context(|| format!("read {}", workflow_path.display()))?;
 
+        let routed_path = workflow_path.with_file_name("em-ci-routed-rust.yml");
+        let routed = fs::read_to_string(&routed_path)
+            .with_context(|| format!("read {}", routed_path.display()))?;
+        install_action::check(&workflow, &routed)?;
+
         for expected in [
             "workflow_dispatch:",
             "contains(github.event.pull_request.labels.*.name, 'coverage')",
@@ -2934,7 +2942,6 @@ mod tests {
             "labels: [self-hosted, linux, x64, em-ci, cx43, rust-medium, trusted-pr]",
             "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
             "dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4",
-            "taiki-e/install-action@1beb33eee6d086258184383af9a538940be190ed",
             "codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f",
             "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
             "CARGO_HOME: /mnt/ci-scratch/cargo-home/${{ github.run_id }}-${{ github.run_attempt }}",
