@@ -124,9 +124,9 @@ mod tests {
         let fx = Factory::deterministic(Seed::from_env_value("webhook-gh").unwrap());
         let a = fx.webhook_github("repo", WebhookPayloadSpec::Canonical);
         let b = fx.webhook_github("repo", WebhookPayloadSpec::Canonical);
-        assert_eq!(a.secret, b.secret);
-        assert_eq!(a.payload, b.payload);
-        assert_eq!(a.headers, b.headers);
+        assert!(a.secret == b.secret);
+        assert!(a.payload == b.payload);
+        assert!(a.headers == b.headers);
         assert!(verify_github(&a.secret, &a.payload, &a.headers));
     }
 
@@ -245,10 +245,7 @@ mod tests {
 
         let stale = st.near_miss_stale_timestamp(300);
         assert_eq!(stale.timestamp, st.timestamp - 301);
-        assert_eq!(
-            stale.signature_input,
-            format!("{}.{}", stale.timestamp, stale.payload)
-        );
+        assert!(stale.signature_input == format!("{}.{}", stale.timestamp, stale.payload));
         assert!(!verify_stripe(
             &st.secret,
             &st.payload,
@@ -314,39 +311,36 @@ mod tests {
             let serialized = parsed.to_string();
             assert!(
                 serialized.contains("repo\\\"line\\nbreak\\\\slash"),
-                "serialized payload should preserve escaped label, got: {serialized}"
+                "serialized payload should preserve escaped label"
             );
         }
     }
 
     #[test]
     fn canonical_payload_preserves_plain_label_field_order() {
-        assert_eq!(
+        assert!(
             canonical_payload(
                 WebhookProfile::GitHub,
                 "repo",
                 WebhookPayloadSpec::Canonical,
                 12
-            ),
-            "{\"action\":\"opened\",\"repository\":{\"full_name\":\"acme/repo\"},\"number\":1012}"
+            ) == "{\"action\":\"opened\",\"repository\":{\"full_name\":\"acme/repo\"},\"number\":1012}"
         );
-        assert_eq!(
+        assert!(
             canonical_payload(
                 WebhookProfile::Stripe,
                 "billing",
                 WebhookPayloadSpec::Canonical,
                 0x0f
-            ),
-            "{\"id\":\"evt_0000000f\",\"type\":\"checkout.session.completed\",\"data\":{\"object\":{\"metadata\":{\"label\":\"billing\"}}}}"
+            ) == "{\"id\":\"evt_0000000f\",\"type\":\"checkout.session.completed\",\"data\":{\"object\":{\"metadata\":{\"label\":\"billing\"}}}}"
         );
-        assert_eq!(
+        assert!(
             canonical_payload(
                 WebhookProfile::Slack,
                 "alerts",
                 WebhookPayloadSpec::Canonical,
                 0x10
-            ),
-            "{\"type\":\"event_callback\",\"team_id\":\"T00000010\",\"event\":{\"type\":\"app_mention\",\"text\":\"ping alerts\"}}"
+            ) == "{\"type\":\"event_callback\",\"team_id\":\"T00000010\",\"event\":{\"type\":\"app_mention\",\"text\":\"ping alerts\"}}"
         );
     }
 
@@ -370,16 +364,13 @@ mod tests {
         let raw = "{\"message\":\"keep exact spacing\", \"n\": 1}\n";
 
         let github = fx.webhook_github("raw", WebhookPayloadSpec::Raw(raw.to_string()));
-        assert_eq!(github.payload, raw);
-        assert_eq!(github.signature_input, raw);
+        assert!(github.payload == raw);
+        assert!(github.signature_input == raw);
         assert!(verify_github(&github.secret, raw, &github.headers));
 
         let stripe = fx.webhook_stripe("raw", WebhookPayloadSpec::Raw(raw.to_string()));
-        assert_eq!(stripe.payload, raw);
-        assert_eq!(
-            stripe.signature_input,
-            format!("{}.{}", stripe.timestamp, raw)
-        );
+        assert!(stripe.payload == raw);
+        assert!(stripe.signature_input == format!("{}.{}", stripe.timestamp, raw));
         assert!(verify_stripe(
             &stripe.secret,
             raw,
@@ -389,11 +380,8 @@ mod tests {
         ));
 
         let slack = fx.webhook_slack("raw", WebhookPayloadSpec::Raw(raw.to_string()));
-        assert_eq!(slack.payload, raw);
-        assert_eq!(
-            slack.signature_input,
-            format!("v0:{}:{}", slack.timestamp, raw)
-        );
+        assert!(slack.payload == raw);
+        assert!(slack.signature_input == format!("v0:{}:{}", slack.timestamp, raw));
         assert!(verify_slack(
             &slack.secret,
             raw,
@@ -410,24 +398,24 @@ mod tests {
 
         let github = fx.webhook_github("repo", WebhookPayloadSpec::Canonical);
         let github_again = fx.webhook_github("repo", WebhookPayloadSpec::Canonical);
-        assert_eq!(github.secret, github_again.secret);
-        assert_eq!(github.payload, github_again.payload);
-        assert_eq!(github.headers, github_again.headers);
+        assert!(github.secret == github_again.secret);
+        assert!(github.payload == github_again.payload);
+        assert!(github.headers == github_again.headers);
 
         let different_profile = fx.webhook_stripe("repo", WebhookPayloadSpec::Canonical);
-        assert_ne!(github.secret, different_profile.secret);
-        assert_ne!(github.payload, different_profile.payload);
+        assert!(github.secret != different_profile.secret);
+        assert!(github.payload != different_profile.payload);
 
         let different_label = fx.webhook_github("other-repo", WebhookPayloadSpec::Canonical);
-        assert_ne!(github.secret, different_label.secret);
-        assert_ne!(github.payload, different_label.payload);
+        assert!(github.secret != different_label.secret);
+        assert!(github.payload != different_label.payload);
 
         let different_raw = fx.webhook_github(
             "repo",
             WebhookPayloadSpec::Raw(r#"{"action":"opened"}"#.to_string()),
         );
-        assert_ne!(github.secret, different_raw.secret);
-        assert_eq!(different_raw.payload, r#"{"action":"opened"}"#);
+        assert!(github.secret != different_raw.secret);
+        assert!(different_raw.payload == r#"{"action":"opened"}"#);
         Ok(())
     }
 
@@ -444,13 +432,13 @@ mod tests {
             let stale = fixture.near_miss_stale_timestamp(300);
             assert_eq!(stale.scenario, NearMissScenario::StaleTimestamp);
             assert_eq!(stale.profile, fixture.profile);
-            assert_eq!(stale.payload, fixture.payload);
+            assert!(stale.payload == fixture.payload);
             assert_eq!(stale.timestamp, fixture.timestamp - 301);
 
             let wrong_secret = fixture.near_miss_wrong_secret();
             assert_eq!(wrong_secret.scenario, NearMissScenario::WrongSecret);
             assert_eq!(wrong_secret.profile, fixture.profile);
-            assert_eq!(wrong_secret.payload, fixture.payload);
+            assert!(wrong_secret.payload == fixture.payload);
             assert!(wrong_secret.secret != fixture.secret);
             assert!(wrong_secret.secret.ends_with("_wrong"));
 
@@ -551,7 +539,7 @@ mod tests {
             value
                 .bytes()
                 .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
-            "expected lowercase hex: {value}"
+            "expected lowercase hex"
         );
     }
 
@@ -575,7 +563,7 @@ mod tests {
         let payload = "{\"custom\":\"shape\"}".to_string();
         let fixture = fx.webhook_github("raw-repo", WebhookPayloadSpec::Raw(payload.clone()));
 
-        assert_eq!(fixture.payload, payload);
+        assert!(fixture.payload == payload);
         assert!(verify_github(
             &fixture.secret,
             &fixture.payload,
@@ -589,12 +577,9 @@ mod tests {
         let one = fx.webhook_stripe("svc", WebhookPayloadSpec::Raw("one".to_string()));
         let two = fx.webhook_stripe("svc", WebhookPayloadSpec::Raw("two".to_string()));
 
-        assert_ne!(one.payload, two.payload);
-        assert_ne!(one.signature_input, two.signature_input);
-        assert_ne!(
-            one.headers.get("Stripe-Signature"),
-            two.headers.get("Stripe-Signature")
-        );
+        assert!(one.payload != two.payload);
+        assert!(one.signature_input != two.signature_input);
+        assert!(one.headers.get("Stripe-Signature") != two.headers.get("Stripe-Signature"));
     }
 
     #[test]
@@ -617,18 +602,17 @@ mod tests {
             // includes the (stale) timestamp.
             match profile {
                 WebhookProfile::GitHub => {
-                    assert_eq!(stale.signature_input, stale.payload);
+                    assert!(stale.signature_input == stale.payload);
                 }
                 WebhookProfile::Stripe => {
-                    assert_eq!(
-                        stale.signature_input,
-                        format!("{}.{}", stale.timestamp, stale.payload)
+                    assert!(
+                        stale.signature_input == format!("{}.{}", stale.timestamp, stale.payload)
                     );
                 }
                 WebhookProfile::Slack => {
-                    assert_eq!(
-                        stale.signature_input,
-                        format!("v0:{}:{}", stale.timestamp, stale.payload)
+                    assert!(
+                        stale.signature_input
+                            == format!("v0:{}:{}", stale.timestamp, stale.payload)
                     );
                 }
             }
@@ -642,7 +626,7 @@ mod tests {
         let gh = fx.webhook_github("svc", WebhookPayloadSpec::Canonical);
         let gh_wrong = gh.near_miss_wrong_secret();
         assert_eq!(gh_wrong.scenario, NearMissScenario::WrongSecret);
-        assert_ne!(gh_wrong.secret, gh.secret);
+        assert!(gh_wrong.secret != gh.secret);
         assert!(gh_wrong.secret.ends_with("_wrong"));
         assert!(!verify_github(
             &gh.secret,
@@ -653,7 +637,7 @@ mod tests {
         let sl = fx.webhook_slack("svc", WebhookPayloadSpec::Canonical);
         let sl_wrong = sl.near_miss_wrong_secret();
         assert_eq!(sl_wrong.scenario, NearMissScenario::WrongSecret);
-        assert_ne!(sl_wrong.secret, sl.secret);
+        assert!(sl_wrong.secret != sl.secret);
         assert!(!verify_slack(
             &sl.secret,
             &sl_wrong.payload,
@@ -717,10 +701,10 @@ mod tests {
             assert_eq!(near_miss.scenario, NearMissScenario::NearMissSignature);
             // Everything except the signature digest matches the valid fixture.
             assert_eq!(near_miss.profile, valid.profile);
-            assert_eq!(near_miss.secret, valid.secret);
-            assert_eq!(near_miss.payload, valid.payload);
+            assert!(near_miss.secret == valid.secret);
+            assert!(near_miss.payload == valid.payload);
             assert_eq!(near_miss.timestamp, valid.timestamp);
-            assert_eq!(near_miss.signature_input, valid.signature_input);
+            assert!(near_miss.signature_input == valid.signature_input);
 
             let header_name = match profile {
                 WebhookProfile::GitHub => "X-Hub-Signature-256",
@@ -799,16 +783,15 @@ mod tests {
                 NearMissScenario::MalformedCanonicalPayload
             );
             assert_eq!(malformed.profile, valid.profile);
-            assert_eq!(malformed.secret, valid.secret);
+            assert!(malformed.secret == valid.secret);
             assert_eq!(malformed.timestamp, valid.timestamp);
-            assert_ne!(malformed.payload, valid.payload);
+            assert!(malformed.payload != valid.payload);
 
             // The valid payload is canonical JSON; the malformed one is not.
             assert!(serde_json::from_str::<serde_json::Value>(&valid.payload).is_ok());
             assert!(
                 serde_json::from_str::<serde_json::Value>(&malformed.payload).is_err(),
-                "malformed payload must not parse as JSON: {}",
-                malformed.payload
+                "malformed payload must not parse as JSON"
             );
 
             // The signature is self-consistent over the malformed bytes, so the
