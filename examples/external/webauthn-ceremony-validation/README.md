@@ -14,7 +14,8 @@ The test crate covers:
 - registration `clientDataJSON` type, origin, and challenge checks;
 - assertion `clientDataJSON` type and monotonic sign count;
 - RP ID hash placement in authenticator data;
-- adjacent negative inputs for wrong RP ID and tampered authenticator data.
+- rejection of an incorrect RP ID, unexpected assertion flags, truncated
+  authenticator data, and malformed client JSON.
 
 Run it from this repo with:
 

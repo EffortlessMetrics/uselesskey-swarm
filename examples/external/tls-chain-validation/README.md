@@ -1,12 +1,13 @@
 # TLS Chain Validation Fixtures
 
-Use this downstream-shaped example when a TLS verifier or adapter test needs
-deterministic certificate-chain fixtures and rustls config construction.
+Use this example to test rustls certificate validation over an in-memory
+connection. It needs no network or changes to the system trust store.
 
 ## Copy this
 
 ```toml
 [dev-dependencies]
+rustls = { version = "0.23.40", default-features = false, features = ["std", "ring"] }
 uselesskey = { version = "0.9.1", default-features = false, features = ["x509"] }
 uselesskey-rustls = { version = "0.9.1", features = ["tls-config", "rustls-ring"] }
 ```
@@ -27,31 +28,33 @@ let client = chain.client_config_rustls();
 
 ## What you get
 
-The example proves a clean Rust project can use:
-
-- the `uselesskey` facade crate for deterministic X.509 chain fixtures;
-- the `uselesskey-rustls` adapter for server and client config construction;
-- generated PEM material at test runtime without committed fixture payloads.
+The [tests](src/lib.rs) use rustls 0.23 with the ring provider. The client
+trusts a generated root, verifies the intermediate-signed leaf for
+`valid.tls.uselesskey.test`, and checks the certificate dates at
+2026-01-01 UTC. The server sends its fixture chain during the handshake.
 
 ## Positive path
 
 ```text
 Factory::deterministic_from_str("external-tls-chain-validation")
   -> fx.x509_chain("service", ChainSpec::new("valid.tls.uselesskey.test"))
-  -> PEM chain plus rustls server/client config construction
+  -> trusted_chain_exchanges_application_data sends ping and receives pong
 ```
 
 ## Negative path
 
-Use the installed CLI `tls` bundle profile when a downstream test needs
-file-based negative fixtures:
+Each negative must fail during certificate verification. The table also
+identifies the corresponding certificate in the CLI `tls` bundle.
 
-```text
-negative-expired-leaf.pem    -> expired leaf rejection
-negative-not-yet-valid.pem   -> not-yet-valid rejection
-negative-wrong-hostname.pem  -> hostname mismatch rejection
-negative-untrusted-root.pem  -> untrusted-root rejection
-```
+| Test | rustls rejection | Bundle certificate |
+| --- | --- | --- |
+| `expired_leaf_is_rejected` | expired | `negative-expired-leaf.pem` |
+| `future_leaf_is_rejected` | not valid yet | `negative-not-yet-valid.pem` |
+| `wrong_hostname_is_rejected` | name mismatch | `negative-wrong-hostname.pem` |
+| `untrusted_root_is_rejected` | unknown issuer | `negative-untrusted-root.pem` |
+
+These file-based fixtures contain certificates only. Use the Rust fixture
+when a handshake needs the matching private key.
 
 ## Verify
 
@@ -80,7 +83,7 @@ generated certificate payloads into reviewer packets.
 
 ## What this does not prove
 
-- It proves fixture and adapter construction for test code.
+- It proves the handshake, application-data round trip, and four rejections above.
 - It does not prove production PKI, revocation, certificate transparency,
   mTLS, browser trust-store behavior, production CA custody, release readiness,
   or downstream verifier correctness.

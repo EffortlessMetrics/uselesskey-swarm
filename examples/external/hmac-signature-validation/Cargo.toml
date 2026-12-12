@@ -4,7 +4,8 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
-[dependencies]
+[dev-dependencies]
+hmac = "0.13"
 sha2 = "0.11.0"
 uselesskey-core = { version = "0.9.1", default-features = false }
 uselesskey-hmac = "0.9.1"

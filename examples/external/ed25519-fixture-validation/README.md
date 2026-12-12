@@ -6,7 +6,7 @@ generated key material.
 
 ```toml
 [dev-dependencies]
-ed25519-dalek = { version = "2.2.0", features = ["pkcs8", "pem"] }
+ed25519-dalek = { version = "3", features = ["pkcs8", "pem"] }
 uselesskey-core = { version = "0.9.1", default-features = false }
 uselesskey-ed25519 = "0.9.1"
 ```

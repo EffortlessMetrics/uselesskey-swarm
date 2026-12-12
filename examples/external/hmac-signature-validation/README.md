@@ -6,6 +6,7 @@ tampered messages, wrong secrets, or wrong algorithms.
 
 ```toml
 [dev-dependencies]
+hmac = "0.13"
 sha2 = "0.11.0"
 uselesskey-core = { version = "0.9.1", default-features = false }
 uselesskey-hmac = "0.9.1"
@@ -27,9 +28,7 @@ cargo xtask external-adoption-smoke --path . --library-examples
 
 ## Boundary
 
-The digest helper in this example is a small downstream policy harness, not a
-production HMAC implementation. In application code, pass
-`secret.secret_bytes()` to the HMAC, JWT, or webhook library your verifier
-already uses. These fixtures do not prove production secret custody, provider
-compatibility, webhook or JWT contract-pack completeness, release readiness,
-downstream verifier correctness, or production security.
+This example uses RustCrypto's `hmac` crate to sign and verify the exact
+message bytes. The wrong-algorithm check reuses the same secret so it
+isolates the algorithm change. The fixture secrets are reproducible and
+intended only for tests.

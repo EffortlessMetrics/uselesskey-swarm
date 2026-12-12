@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use uselesskey_core::Factory;
 use uselesskey_entropy::EntropyFactoryExt;
 

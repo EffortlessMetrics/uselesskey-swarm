@@ -6,8 +6,8 @@ without committing generated key material.
 
 ```toml
 [dev-dependencies]
-p256 = { version = "0.14.0-rc.9", features = ["ecdsa", "pkcs8", "pem"] }
-p384 = { version = "0.14.0-rc.9", features = ["ecdsa", "pkcs8", "pem"] }
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8", "pem"] }
+p384 = { version = "0.14", features = ["ecdsa", "pkcs8", "pem"] }
 uselesskey-core = { version = "0.9.1", default-features = false }
 uselesskey-ecdsa = "0.9.1"
 ```

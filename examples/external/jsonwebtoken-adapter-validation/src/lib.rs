@@ -10,8 +10,6 @@ use uselesskey_hmac::{HmacFactoryExt, HmacSpec};
 use uselesskey_jsonwebtoken::JwtKeyExt;
 #[cfg(test)]
 use uselesskey_rsa::{RsaFactoryExt, RsaSpec};
-#[cfg(test)]
-use uselesskey_test_support::{TestResult, ensure, ensure_eq, require_ok};
 
 #[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,7 +19,7 @@ struct Claims {
 }
 
 #[test]
-fn rs256_fixture_round_trips_and_wrong_key_rejects() -> TestResult<()> {
+fn rs256_fixture_round_trips_and_wrong_key_rejects() -> Result<(), &'static str> {
     let fx = Factory::deterministic_from_str("external-jsonwebtoken-rs256");
     let issuer = fx.rsa("issuer", RsaSpec::rs256());
     let other_issuer = fx.rsa("other-issuer", RsaSpec::rs256());
@@ -30,25 +28,21 @@ fn rs256_fixture_round_trips_and_wrong_key_rejects() -> TestResult<()> {
         exp: 2_000_000_000,
     };
 
-    let token = require_ok(
-        encode(
-            &Header::new(Algorithm::RS256),
-            &claims,
-            &issuer.encoding_key(),
-        ),
-        "rs256 token encodes",
-    )?;
-    let decoded = require_ok(
-        decode::<Claims>(
-            &token,
-            &issuer.decoding_key(),
-            &Validation::new(Algorithm::RS256),
-        ),
-        "rs256 token decodes",
-    )?;
+    let token = encode(
+        &Header::new(Algorithm::RS256),
+        &claims,
+        &issuer.encoding_key(),
+    )
+    .map_err(|_| "rs256 token encodes")?;
+    let decoded = decode::<Claims>(
+        &token,
+        &issuer.decoding_key(),
+        &Validation::new(Algorithm::RS256),
+    )
+    .map_err(|_| "rs256 token decodes")?;
 
-    ensure_eq!(decoded.claims, claims);
-    ensure!(
+    assert_eq!(decoded.claims, claims);
+    assert!(
         decode::<Claims>(
             &token,
             &other_issuer.decoding_key(),
@@ -61,7 +55,7 @@ fn rs256_fixture_round_trips_and_wrong_key_rejects() -> TestResult<()> {
 }
 
 #[test]
-fn hs256_fixture_round_trips_and_wrong_secret_rejects() -> TestResult<()> {
+fn hs256_fixture_round_trips_and_wrong_secret_rejects() -> Result<(), &'static str> {
     let fx = Factory::deterministic_from_str("external-jsonwebtoken-hs256");
     let secret = fx.hmac("session-secret", HmacSpec::hs256());
     let other_secret = fx.hmac("other-session-secret", HmacSpec::hs256());
@@ -70,25 +64,21 @@ fn hs256_fixture_round_trips_and_wrong_secret_rejects() -> TestResult<()> {
         exp: 2_000_000_000,
     };
 
-    let token = require_ok(
-        encode(
-            &Header::new(Algorithm::HS256),
-            &claims,
-            &secret.encoding_key(),
-        ),
-        "hs256 token encodes",
-    )?;
-    let decoded = require_ok(
-        decode::<Claims>(
-            &token,
-            &secret.decoding_key(),
-            &Validation::new(Algorithm::HS256),
-        ),
-        "hs256 token decodes",
-    )?;
+    let token = encode(
+        &Header::new(Algorithm::HS256),
+        &claims,
+        &secret.encoding_key(),
+    )
+    .map_err(|_| "hs256 token encodes")?;
+    let decoded = decode::<Claims>(
+        &token,
+        &secret.decoding_key(),
+        &Validation::new(Algorithm::HS256),
+    )
+    .map_err(|_| "hs256 token decodes")?;
 
-    ensure_eq!(decoded.claims, claims);
-    ensure!(
+    assert_eq!(decoded.claims, claims);
+    assert!(
         decode::<Claims>(
             &token,
             &other_secret.decoding_key(),
@@ -101,7 +91,7 @@ fn hs256_fixture_round_trips_and_wrong_secret_rejects() -> TestResult<()> {
 }
 
 #[test]
-fn verifier_policy_rejects_unexpected_algorithm_family() -> TestResult<()> {
+fn verifier_policy_rejects_unexpected_algorithm_family() -> Result<(), &'static str> {
     let fx = Factory::deterministic_from_str("external-jsonwebtoken-alg-policy");
     let rsa = fx.rsa("issuer", RsaSpec::rs256());
     let secret = fx.hmac("session-secret", HmacSpec::hs256());
@@ -110,16 +100,14 @@ fn verifier_policy_rejects_unexpected_algorithm_family() -> TestResult<()> {
         exp: 2_000_000_000,
     };
 
-    let hs256_token = require_ok(
-        encode(
-            &Header::new(Algorithm::HS256),
-            &claims,
-            &secret.encoding_key(),
-        ),
-        "hs256 token encodes",
-    )?;
+    let hs256_token = encode(
+        &Header::new(Algorithm::HS256),
+        &claims,
+        &secret.encoding_key(),
+    )
+    .map_err(|_| "hs256 token encodes")?;
 
-    ensure!(
+    assert!(
         decode::<Claims>(
             &hs256_token,
             &rsa.decoding_key(),

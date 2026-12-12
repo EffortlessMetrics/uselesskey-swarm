@@ -15,7 +15,7 @@ The test crate covers:
 - discovery metadata with a local issuer URL and JWKS URI;
 - deterministic RSA JWKS materialization through the HTTP route;
 - phase-driven JWKS rotation with stable `kid` changes;
-- cache headers, ETags, and `304 Not Modified` handling;
+- cache hits with an empty `304 Not Modified` body and a fresh ETag after rotation;
 - route flags such as disabled discovery returning `404`.
 
 Run it from this repo with:
