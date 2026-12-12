@@ -317,6 +317,7 @@ jobs:
               ],
               "workflow": [
                   "cargo test -p xtask routed_",
+                  "cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch",
                   "cargo test -p xtask workflow_validation_uses_pinned_offline_jactionlint",
                   "cargo test -p xtask workflow_hygiene_guard",
                   "cargo xtask no-panic check",
@@ -1034,6 +1035,9 @@ jobs:
       - name: Check routed workflow contract
         run: cargo test -p xtask routed_
 
+      - name: Check coverage and installer pins
+        run: cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch
+
       - name: Check verified workflow lint contract
         run: cargo test -p xtask workflow_validation_uses_pinned_offline_jactionlint
 
@@ -1109,7 +1113,7 @@ jobs:
           cache-on-failure: true
 
       - name: Install typos
-        uses: taiki-e/install-action@v2.85.6
+        uses: taiki-e/install-action@3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2 # v2.90.2
         with:
           tool: typos-cli
 
