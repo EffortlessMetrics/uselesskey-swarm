@@ -11,84 +11,112 @@ use uselesskey_core::Factory;
 use uselesskey_core::negative::CorruptPem;
 #[cfg(test)]
 use uselesskey_pgp::{PgpFactoryExt, PgpSpec};
+
 #[cfg(test)]
-use uselesskey_test_support::{TestResult, ensure, ensure_eq, require_ok};
+type TestResult<T = ()> = Result<T, &'static str>;
+
+#[cfg(test)]
+fn check(condition: bool, message: &'static str) -> TestResult {
+    condition.then_some(()).ok_or(message)
+}
 
 #[test]
-fn pgp_armored_fixtures_exercise_private_and_public_parse_paths() -> TestResult<()> {
+fn pgp_armored_fixtures_exercise_private_and_public_parse_paths() -> TestResult {
     let fx = Factory::deterministic_from_str("external-pgp-armored-validation");
     let key = fx.pgp("release signer", PgpSpec::ed25519());
 
-    ensure!(
+    check(
         key.private_key_armored()
-            .contains("BEGIN PGP PRIVATE KEY BLOCK")
-    );
-    ensure!(
+            .contains("BEGIN PGP PRIVATE KEY BLOCK"),
+        "missing private armor",
+    )?;
+    check(
         key.public_key_armored()
-            .contains("BEGIN PGP PUBLIC KEY BLOCK")
-    );
-    ensure_eq!(
-        key.user_id(),
-        "release signer <release-signer@uselesskey.test>"
-    );
-
-    let (secret, _) = require_ok(
-        SignedSecretKey::from_armor_single(Cursor::new(key.private_key_armored())),
-        "armored private key parses",
+            .contains("BEGIN PGP PUBLIC KEY BLOCK"),
+        "missing public armor",
     )?;
-    let (public, _) = require_ok(
-        SignedPublicKey::from_armor_single(Cursor::new(key.public_key_armored())),
-        "armored public key parses",
+    check(
+        key.user_id() == "release signer <release-signer@uselesskey.test>",
+        "wrong user ID",
     )?;
 
-    ensure_eq!(secret.fingerprint().to_string(), key.fingerprint());
-    ensure_eq!(public.fingerprint().to_string(), key.fingerprint());
+    let (secret, _) = SignedSecretKey::from_armor_single(Cursor::new(key.private_key_armored()))
+        .map_err(|_| "failed to parse armored private key")?;
+    let (public, _) = SignedPublicKey::from_armor_single(Cursor::new(key.public_key_armored()))
+        .map_err(|_| "failed to parse armored public key")?;
+
+    check(
+        secret.fingerprint().to_string() == key.fingerprint(),
+        "private armor fingerprint changed",
+    )?;
+    check(
+        public.fingerprint().to_string() == key.fingerprint(),
+        "public armor fingerprint changed",
+    )?;
     Ok(())
 }
 
 #[test]
-fn pgp_binary_fixtures_exercise_transferable_key_paths() -> TestResult<()> {
+fn pgp_binary_fixtures_exercise_transferable_key_paths() -> TestResult {
     let fx = Factory::deterministic_from_str("external-pgp-binary-validation");
     let key = fx.pgp("binary signer", PgpSpec::ed25519());
 
-    let secret = require_ok(
-        SignedSecretKey::from_bytes(Cursor::new(key.private_key_binary())),
-        "binary private key parses",
-    )?;
-    let public = require_ok(
-        SignedPublicKey::from_bytes(Cursor::new(key.public_key_binary())),
-        "binary public key parses",
-    )?;
+    let secret = SignedSecretKey::from_bytes(Cursor::new(key.private_key_binary()))
+        .map_err(|_| "failed to parse binary private key")?;
+    let public = SignedPublicKey::from_bytes(Cursor::new(key.public_key_binary()))
+        .map_err(|_| "failed to parse binary public key")?;
 
-    ensure_eq!(secret.fingerprint().to_string(), key.fingerprint());
-    ensure_eq!(public.fingerprint().to_string(), key.fingerprint());
-    ensure!(!key.private_key_binary().is_empty());
-    ensure!(!key.public_key_binary().is_empty());
+    check(
+        secret.fingerprint().to_string() == key.fingerprint(),
+        "private binary fingerprint changed",
+    )?;
+    check(
+        public.fingerprint().to_string() == key.fingerprint(),
+        "public binary fingerprint changed",
+    )?;
+    check(!key.private_key_binary().is_empty(), "empty private key")?;
+    check(!key.public_key_binary().is_empty(), "empty public key")?;
     Ok(())
 }
 
 #[test]
-fn pgp_fixture_negative_inputs_are_stable_without_committed_payloads() -> TestResult<()> {
+fn pgp_fixture_negative_inputs_are_stable_without_committed_payloads() -> TestResult {
     let fx = Factory::deterministic_from_str("external-pgp-negative-paths");
     let key = fx.pgp("policy signer", PgpSpec::ed25519());
 
     let corrupt = key.private_key_armored_corrupt(CorruptPem::BadBase64);
-    ensure!(corrupt != key.private_key_armored());
-    ensure!(SignedSecretKey::from_armor_single(Cursor::new(&corrupt)).is_err());
+    check(
+        corrupt != key.private_key_armored(),
+        "corrupted armor is unchanged",
+    )?;
+    check(
+        SignedSecretKey::from_armor_single(Cursor::new(&corrupt)).is_err(),
+        "corrupted armor was accepted",
+    )?;
 
     let truncated = key.private_key_binary_truncated(32);
-    ensure_eq!(truncated.len(), 32);
-    ensure!(SignedSecretKey::from_bytes(Cursor::new(&truncated)).is_err());
+    check(truncated.len() == 32, "wrong truncated key size")?;
+    check(
+        SignedSecretKey::from_bytes(Cursor::new(&truncated)).is_err(),
+        "truncated key was accepted",
+    )?;
 
     let mismatched = key.mismatched_public_key_armored();
-    let (mismatched_public, _) = require_ok(
-        SignedPublicKey::from_armor_single(Cursor::new(&mismatched)),
-        "mismatched public key parses",
+    let (mismatched_public, _) = SignedPublicKey::from_armor_single(Cursor::new(&mismatched))
+        .map_err(|_| "failed to parse mismatched public key")?;
+    check(
+        mismatched_public.fingerprint().to_string() != key.fingerprint(),
+        "mismatched key has the same fingerprint",
     )?;
-    ensure!(mismatched_public.fingerprint().to_string() != key.fingerprint());
 
     let debug = format!("{key:?}");
-    ensure!(!debug.contains("BEGIN PGP PRIVATE KEY BLOCK"));
-    ensure!(!debug.contains("BEGIN PGP PUBLIC KEY BLOCK"));
+    check(
+        !debug.contains("BEGIN PGP PRIVATE KEY BLOCK"),
+        "Debug includes private armor",
+    )?;
+    check(
+        !debug.contains("BEGIN PGP PUBLIC KEY BLOCK"),
+        "Debug includes public armor",
+    )?;
     Ok(())
 }
