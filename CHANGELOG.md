@@ -53,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- X.509 chain generation reports unsupported key sizes, unencodable dates,
+  and signing failures through `try_x509_chain` and `try_negative`. The
+  existing helpers expose `generation_error()` and empty material on failure.
+  TLS bundle generation returns the error before writing broken chain files.
+
 - `cargo xtask` now reports a missing external tool by name, with its install
   command when one is known, instead of failing with a bare `failed to spawn
   command` / `No such file or directory`. `cargo xtask ci` on a machine without

@@ -2,9 +2,17 @@
 
 use crate::srp::chain_negative::ChainNegative;
 
-use crate::chain::X509Chain;
+use crate::chain::{X509Chain, X509ChainError};
 
 impl X509Chain {
+    /// Generate a negative fixture and report certificate or CRL generation errors.
+    pub fn try_negative(&self, neg: ChainNegative) -> Result<Self, X509ChainError> {
+        if let Some(error) = self.generation_error() {
+            return Err(error);
+        }
+        self.negative(neg).into_result()
+    }
+
     /// Generate a negative fixture variant of this chain.
     ///
     /// The variant is cached separately from the valid chain.

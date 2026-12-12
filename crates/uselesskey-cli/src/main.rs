@@ -3675,16 +3675,16 @@ fn generate_bundle_entry_artifact(
             }
         }
         BundleEntry::TlsValidLeaf => {
-            let chain = tls_valid_chain(fx, label);
+            let chain = tls_valid_chain(fx, label)?;
             Ok(Artifact::Text(chain.leaf_cert_pem().to_string()))
         }
         BundleEntry::TlsValidChain => {
-            let chain = tls_valid_chain(fx, label);
+            let chain = tls_valid_chain(fx, label)?;
             Ok(Artifact::Text(chain.full_chain_pem()))
         }
         BundleEntry::TlsNegativeChain { variant, .. } => {
-            let valid = tls_valid_chain(fx, label);
-            let negative = valid.negative(variant.to_chain_negative());
+            let valid = tls_valid_chain(fx, label)?;
+            let negative = valid.try_negative(variant.to_chain_negative())?;
             Ok(Artifact::Text(negative.leaf_cert_pem().to_string()))
         }
         BundleEntry::TlsEvidenceDoc => Ok(Artifact::Text(render_tls_evidence_markdown())),
@@ -3701,8 +3701,8 @@ fn generate_bundle_entry_artifact(
     }
 }
 
-fn tls_valid_chain(fx: &Factory, label: &str) -> X509Chain {
-    fx.x509_chain(label, ChainSpec::new(TLS_EXPECTED_HOSTNAME))
+fn tls_valid_chain(fx: &Factory, label: &str) -> Result<X509Chain> {
+    Ok(fx.try_x509_chain(label, ChainSpec::new(TLS_EXPECTED_HOSTNAME))?)
 }
 
 fn render_tls_evidence_markdown() -> String {
