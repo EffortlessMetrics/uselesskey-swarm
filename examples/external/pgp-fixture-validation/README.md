@@ -12,7 +12,7 @@ uselesskey-pgp = "0.9.1"
 
 The test crate covers:
 
-- armored Ed25519 and binary RSA key parsing
+- armored Ed25519 and binary Ed25519 and RSA key parsing
 - self-signature verification for private and public keys
 - deterministic user ID and fingerprint checks;
 - mismatched public-key rejection hooks;
