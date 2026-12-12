@@ -14,7 +14,7 @@ The router first classifies the change:
 | Change class | Target | Notes |
 | --- | --- | --- |
 | Docs, policy, plans, Rails, goal, issue-template, and selected metadata paths | `docs` | Runs the hosted docs/policy light path. |
-| Workflow changes | `workflow` | Runs hosted workflow validation and the no-bare-self-hosted guard; it does not run Rust CI. |
+| Workflows, action metadata, and actionlint, jactionlint or Dependabot configuration | `workflow` | Runs focused policy tests, the no-bare-self-hosted guard and offline jactionlint on the hosted runner. |
 | Rust or mixed implementation changes | self-hosted Rust runner when available | Uses org-level runner discovery and the CX43/CPX42/CX53 capacity contract. |
 | Fork PRs | `github` | Hosted fallback is allowed for fork safety. |
 | Push to `main`, or `workflow_dispatch` with `run_full_gate=true` | `main-full` | Runs the full gate on the organization `cx53` / `rust-large` self-hosted tier and makes the normalized result follow that job. |
@@ -176,8 +176,10 @@ When changing the routed workflow or its policy test, run:
 
 ```bash
 cargo test -p xtask routed_
+cargo test -p xtask workflow_validation_uses_pinned_offline_jactionlint
 cargo test -p xtask workflow_hygiene_guard
 bash ci/check-bare-self-hosted.sh .github/workflows
+uvx --from jactionlint==2.5.0 jactionlint --profile correctness --no-online --shellcheck= --pyflakes=
 git diff --check
 ```
 

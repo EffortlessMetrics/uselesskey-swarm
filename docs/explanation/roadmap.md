@@ -1,61 +1,64 @@
 # Roadmap
 
-This roadmap reflects the strategic direction for uselesskey as a **test-fixture
-layer** (not a crypto library). It describes development direction in
-`uselesskey-swarm`; it does not move release, publish, signing, tag, crates.io,
-GitHub Release, or source-sync authority out of `EffortlessMetrics/uselesskey`.
+The development repository is `EffortlessMetrics/uselesskey-swarm`. The
+[source repository](https://github.com/EffortlessMetrics/uselesskey)
+owns releases, tags, signing, publication and source synchronization.
 
-Public install snippets stay on the current published version until a release
-version exists on crates.io. v0.10.0 references in this repo are release-review
-and source-handoff evidence, not a publication claim.
+## Published baseline
+
+The latest release is [v0.10.0](https://github.com/EffortlessMetrics/uselesskey/releases/tag/v0.10.0).
+The [source audit](https://github.com/EffortlessMetrics/uselesskey/blob/4c307ab159743472679087898a80a900d70c2109/docs/release/post-release-audit-v0.10.0.md)
+records its crate inventory, docs.rs status and installed CLI and facade
+checks. Some swarm manifests and copyable examples still target `0.9.1`.
+[Issue #667](https://github.com/EffortlessMetrics/uselesskey-swarm/issues/667)
+tracks the package and example versions. A path dependency selects the
+checkout and can include changes that neither published version contains.
 
 ## Now
 
-*Keep the swarm implementation lane green, useful, and release-boundary honest*
+The [consumer testing program](https://github.com/EffortlessMetrics/uselesskey-swarm/issues/655)
+starts with small projects that exercise real validators. Recent development changes include the following.
 
-- Keep `uselesskey-swarm` as the high-throughput development workspace for
-  fixture, CLI, docs, proof, and package-readiness improvements.
-- Land small, reversible PRs that make downstream verifier testing easier:
-  contract-pack docs, stable negative fixture IDs, metadata-only audit receipts,
-  clean-project examples, and package boundary proof.
-- Keep the committed source-of-truth graph healthy: `.rails/index.toml`,
-  `.rails/migration-status.md`, `.uselesskey/goals/`, `policy/*.toml`,
-  `docs/status/*`, plans, handoffs, and release records must agree.
-- Treat `Uselesskey Rust Small Result` and `Source of Truth Advisory` as the
-  current swarm proof surfaces for PR review.
-- Preserve the source/release boundary: swarm can prepare and validate release
-  readiness, but does not publish, tag, sign, push to crates.io, create GitHub
-  releases, or move source-sync authority without an explicit release lane.
+- [#672](https://github.com/EffortlessMetrics/uselesskey-swarm/pull/672) preserves
+  the original signature when a webhook body changes. Versions 0.9.1 and
+  0.10.0 re-sign the changed bytes. See the [compatibility example](../how-to/test-webhook-signature-validation.md).
+- [#694](https://github.com/EffortlessMetrics/uselesskey-swarm/pull/694) removes
+  private workspace dependencies from eight [standalone projects](../../examples/external/README.md).
+- [#697](https://github.com/EffortlessMetrics/uselesskey-swarm/pull/697) adds
+  checked X.509 chain generation and propagates errors from TLS bundles.
 
 ## Next
 
-*Apply the completed v0.10.0 readiness packet at the source boundary*
+- Verify webhook signatures over delivered bytes, complete the rustls
+  handshake examples and test signed JWT claim rejections.
+- Record the packages each copied project resolved and the cases it ran.
+  Separate source, packaged and installed-version results.
+- Compare fixture bytes and serialized outputs before accepting changes to
+  dependencies, derivation or bundle recipes. Preserve existing bundles
+  when generation fails or a destination contains different files.
+- Select a bounded set of verified changes for the next source handoff.
 
-- Use [`docs/release/source-release-handoff.md`](../release/source-release-handoff.md)
-  and [`docs/release/v0.10.0-readiness-record.md`](../release/v0.10.0-readiness-record.md)
-  as the current swarm handoff packet.
-- In the source repo, rerun release-prep gates against the synced release
-  candidate before any version bump, publish, tag, signing, or GitHub Release.
-- Reconcile public install snippets only when the release version is actually
-  published or the release lane explicitly marks them as candidate-only.
-- After release execution, run published-version install smoke and update
-  post-release audit records from the source/public boundary.
-- Start the next product lane from repo truth, not chat history, and prefer
-  user-path improvements over new infrastructure unless the release/user path
-  needs it.
+For development checks, see [routed PR validation](../ci/routed-rust-workflow.md).
+Use the [Rails index](../../.rails/index.toml) for current work selection.
 
 ## Completed Swarm Lanes
 
-- v0.10.0 release readiness packet, package dry-run, installed CLI smoke, and
-  facade smoke.
-- Source-of-truth control plane, PR body generation, repo contract reporting,
-  and closeout generation.
-- Contract-pack and workflow binding for OIDC/JWKS, JWT/token negatives,
-  webhook, TLS/X.509, downstream CI recipes, and metadata-only audit packets.
-- Historical v0.7.0 follow-up execution is archived in
-  [`roadmap-followups-0251.md`](roadmap-followups-0251.md).
+- Prepared the v0.10.0 readiness packet, package dry runs and installed CLI
+  and facade checks. The source repository published the release on June 20, 2026.
+- Added PR body generation, repository contract reporting and closeout generation.
+- Connected OIDC/JWKS, JWT and token negatives, webhook and TLS fixtures to
+  downstream CI recipes and metadata-only audit packets.
+- Archived [v0.7.0 follow-up work](roadmap-followups-0251.md).
 
 ## Shipped
+
+### v0.10.0 (2026-06-20)
+
+The [release tag](https://github.com/EffortlessMetrics/uselesskey/tree/5ea65e1cc6309042731cf4ec91cb39f00a91253a)
+identifies the source used to publish the fixture crates, facade, adapters
+and CLI. The release added external consumer examples, installed bundle
+audits and CI receipts. Its verification covered registry installation,
+CLI profiles and the published facade.
 
 ### v0.6.0 (2026-04-08)
 
