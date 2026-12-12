@@ -7,6 +7,7 @@
 mod testutil;
 
 use uselesskey::prelude::*;
+use uselesskey_test_support::{TestResult, require_some, with_test_env};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -493,14 +494,21 @@ fn security_x509_alternate_debug_no_leakage() {
 // ===========================================================================
 
 #[test]
-fn security_error_missing_env_var_no_leakage() {
-    let result = Factory::deterministic_from_env("USELESSKEY_NONEXISTENT_VAR_12345");
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    let debug = format!("{:?}", err);
-    let display = format!("{}", err);
-    assert_no_key_leakage(&debug, "Error(Debug)");
-    assert_no_key_leakage(&display, "Error(Display)");
+fn security_error_missing_env_var_no_leakage() -> TestResult<()> {
+    with_test_env(
+        "security_error_missing_env_var_no_leakage",
+        "USELESSKEY_NONEXISTENT_VAR_12345",
+        None,
+        |var| {
+            let err = require_some(
+                Factory::deterministic_from_env(var).err(),
+                "missing seed error",
+            )?;
+            assert_no_key_leakage(&format!("{err:?}"), "Error(Debug)");
+            assert_no_key_leakage(&err.to_string(), "Error(Display)");
+            Ok(())
+        },
+    )
 }
 
 // ===========================================================================
