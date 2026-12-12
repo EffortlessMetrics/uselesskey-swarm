@@ -787,6 +787,9 @@ fn run_audit_bundle(args: AuditBundleArgs) -> Result<()> {
         bundle_output::check_output(source, Some(dir))?;
         for path in audit_output_paths(dir) {
             bundle_output::check_output(source, Some(&path))?;
+            if path.is_dir() {
+                bail!("audit receipt path is a directory: {}", path.display());
+            }
         }
     }
     if args.ci {

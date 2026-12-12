@@ -320,3 +320,28 @@ fn non_utf8_output_paths_do_not_panic_after_publication() -> Result<()> {
     ensure!(summary["bundle_dir"].is_string());
     readers(&bundle, true)
 }
+
+#[test]
+fn audit_checks_both_file_destinations_before_replacing_either_receipt() -> Result<()> {
+    let root = tempdir()?;
+    let bundle = root.path().join("bundle");
+    ensure!(generate(&bundle, "webhook", "one")?.status.success());
+    let path = bundle
+        .to_str()
+        .context("temporary directory must be UTF-8")?;
+    let reports = root.path().join("reports");
+    fs::create_dir_all(reports.join("bundle-audit.md"))?;
+    let previous = reports.join("bundle-audit.json");
+    fs::write(&previous, "previous")?;
+    for args in [
+        vec!["audit-bundle", path, "--out"],
+        vec!["audit-bundle", path, "--ci", "--out"],
+    ] {
+        ensure!(!cli(&args, &reports)?.status.success());
+        ensure!(
+            fs::read_to_string(&previous)? == "previous",
+            "replaced the first receipt before rejecting the second"
+        );
+    }
+    Ok(())
+}
