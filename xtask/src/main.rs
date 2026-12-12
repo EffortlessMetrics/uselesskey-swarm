@@ -29,6 +29,7 @@ mod docs_sync;
 mod doctor;
 mod economics;
 mod external_adoption_smoke;
+mod feature_graph;
 mod goals;
 mod merge_queue;
 mod plan;
@@ -6090,6 +6091,7 @@ fn deny() -> Result<()> {
 ///
 /// Any other `rand_core` line on normal edges is a topology regression.
 fn dep_guard() -> Result<()> {
+    feature_graph::check()?;
     let output = Command::new("cargo")
         .args(["tree", "--depth", "0", "--duplicates", "--edges", "normal"])
         .output()

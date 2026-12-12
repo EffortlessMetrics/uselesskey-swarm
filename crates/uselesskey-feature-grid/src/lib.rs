@@ -112,6 +112,14 @@ pub const CORE_FEATURE_MATRIX: &[FeatureSet] = &[
     ),
     FeatureSet::new("hmac", &["--no-default-features", "--features", "hmac"]),
     FeatureSet::new("token", &["--no-default-features", "--features", "token"]),
+    FeatureSet::new(
+        "webhook",
+        &["--no-default-features", "--features", "webhook"],
+    ),
+    FeatureSet::new(
+        "entropy",
+        &["--no-default-features", "--features", "entropy"],
+    ),
     FeatureSet::new("pgp", &["--no-default-features", "--features", "pgp"]),
     FeatureSet::new("ssh", &["--no-default-features", "--features", "ssh"]),
     FeatureSet::new("x509", &["--no-default-features", "--features", "x509"]),
@@ -193,6 +201,11 @@ pub const BDD_FEATURE_SETS: &[&str] = &[
 mod tests {
     use super::*;
     use uselesskey_test_support::{TestResult, require_some};
+
+    const FACADE_FEATURES: &[&str] = &[
+        "rsa", "ecdsa", "ed25519", "hmac", "token", "entropy", "webhook", "pgp", "ssh", "x509",
+        "jwk",
+    ];
 
     #[test]
     fn core_matrix_has_unique_names() {
@@ -564,11 +577,8 @@ mod tests {
 
     #[test]
     fn core_matrix_covers_all_individual_facade_features() {
-        let expected_singles = [
-            "rsa", "ecdsa", "ed25519", "hmac", "token", "pgp", "ssh", "x509", "jwk",
-        ];
         let names: Vec<&str> = CORE_FEATURE_MATRIX.iter().map(|e| e.name).collect();
-        for feature in expected_singles {
+        for &feature in FACADE_FEATURES {
             assert!(
                 names.contains(&feature),
                 "CORE_FEATURE_MATRIX must include single-feature entry '{feature}'"
@@ -578,10 +588,7 @@ mod tests {
 
     #[test]
     fn core_matrix_single_feature_entries_pass_correct_feature() {
-        let singles = [
-            "rsa", "ecdsa", "ed25519", "hmac", "token", "pgp", "ssh", "x509", "jwk",
-        ];
-        for name in singles {
+        for &name in FACADE_FEATURES {
             let entry = CORE_FEATURE_MATRIX
                 .iter()
                 .find(|e| e.name == name)
@@ -593,7 +600,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("'{name}' should have --features"));
             let value = entry.cargo_args[feat_idx + 1];
             assert!(
-                value.contains(name),
+                value == name,
                 "single-feature entry '{name}' should pass feature '{name}', got '{value}'"
             );
         }
@@ -662,15 +669,12 @@ mod tests {
 
     #[test]
     fn core_matrix_combo_entries_reference_valid_features() {
-        let known_features = [
-            "rsa", "ecdsa", "ed25519", "hmac", "token", "pgp", "ssh", "x509", "jwk",
-        ];
         for entry in CORE_FEATURE_MATRIX {
             if let Some(feat_idx) = entry.cargo_args.iter().position(|a| *a == "--features") {
                 let value = entry.cargo_args[feat_idx + 1];
                 for feat in value.split(',') {
                     assert!(
-                        known_features.contains(&feat),
+                        FACADE_FEATURES.contains(&feat),
                         "core entry '{}' references unknown feature '{feat}'",
                         entry.name
                     );
