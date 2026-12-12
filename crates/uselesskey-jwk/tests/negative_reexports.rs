@@ -1,3 +1,5 @@
+#![cfg(feature = "json")]
+
 use uselesskey_jwk::{AnyJwk, Jwks, NegativeJwk, NegativeJwks, PublicJwk, RsaPublicJwk};
 
 fn rsa_public(kid: &str) -> PublicJwk {

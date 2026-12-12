@@ -1,3 +1,5 @@
+#![cfg(feature = "json")]
+
 use serde_json::Value;
 use uselesskey_jwk::{
     AnyJwk, EcPublicJwk, Jwks, NegativeJwk, NegativeJwks, OctJwk, PrivateJwk, PublicJwk,

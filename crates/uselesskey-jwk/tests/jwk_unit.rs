@@ -1,3 +1,5 @@
+#![cfg(feature = "json")]
+
 //! External unit tests for uselesskey-jwk.
 //!
 //! These tests cover gaps not covered by the inline `#[cfg(test)]` tests:

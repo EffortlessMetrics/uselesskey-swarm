@@ -55,32 +55,31 @@ impl Jwks {
 
     /// Serialize a shape-realistic negative JWKS fixture.
     pub fn negative_value(&self, variant: NegativeJwks) -> Value {
-        let keys: Vec<Value> = self.keys.iter().map(AnyJwk::to_value).collect();
         let negative_keys = match variant {
             NegativeJwks::EmptyKeys => Vec::new(),
             NegativeJwks::MissingKid => {
                 vec![negative_jwk_value(
-                    first_or_scanner_safe_key(&keys, "missing-kid"),
+                    first_or_scanner_safe_key(&self.keys, "missing-kid"),
                     NegativeJwk::MissingKid,
                 )]
             }
             NegativeJwks::DuplicateKid => {
-                let mut first = first_or_scanner_safe_key(&keys, "duplicate-kid");
+                let mut first = first_or_scanner_safe_key(&self.keys, "duplicate-kid");
                 set_string_field(&mut first, "kid", "duplicate-kid");
                 let mut second = first.clone();
                 set_first_material_field(
                     &mut second,
                     &["n", "x", "k", "d", "e", "y", "p", "q", "dp", "dq", "qi"],
-                    SCANNER_SAFE_MISMATCHED_MATERIAL,
+                    MaterialChange::Mismatch,
                 );
                 vec![first, second]
             }
             NegativeJwks::DuplicateKey => {
-                let first = first_or_scanner_safe_key(&keys, "duplicate-key");
+                let first = first_or_scanner_safe_key(&self.keys, "duplicate-key");
                 vec![first.clone(), first]
             }
             NegativeJwks::MixedValidInvalid => {
-                let valid = first_or_scanner_safe_key(&keys, "mixed-valid");
+                let valid = first_or_scanner_safe_key(&self.keys, "mixed-valid");
                 let mut invalid = valid.clone();
                 set_string_field(&mut invalid, "kid", "mixed-invalid");
                 let invalid = negative_jwk_value(invalid, NegativeJwk::MalformedBase64url);
@@ -494,7 +493,7 @@ fn negative_jwk_value(mut value: Value, variant: NegativeJwk) -> Value {
             set_first_material_field(
                 &mut value,
                 &["n", "e", "x", "y", "k", "d", "p", "q", "dp", "dq", "qi"],
-                SCANNER_SAFE_INVALID_MATERIAL,
+                MaterialChange::Malformed,
             );
         }
         NegativeJwk::WrongKty => {
@@ -514,16 +513,16 @@ fn negative_jwk_value(mut value: Value, variant: NegativeJwk) -> Value {
             set_first_material_field(
                 &mut value,
                 &["d", "k", "n", "x", "y", "e", "p", "q", "dp", "dq", "qi"],
-                SCANNER_SAFE_MISMATCHED_MATERIAL,
+                MaterialChange::Mismatch,
             );
         }
     }
     value
 }
 
-fn first_or_scanner_safe_key(keys: &[Value], kid: &str) -> Value {
+fn first_or_scanner_safe_key(keys: &[AnyJwk], kid: &str) -> Value {
     keys.first()
-        .cloned()
+        .map(AnyJwk::to_value)
         .unwrap_or_else(|| scanner_safe_rsa_public(kid))
 }
 
@@ -544,13 +543,30 @@ fn set_string_field(value: &mut Value, field: &str, replacement: &str) {
     }
 }
 
-fn set_first_material_field(value: &mut Value, fields: &[&str], replacement: &str) {
+enum MaterialChange {
+    Malformed,
+    Mismatch,
+}
+
+fn set_first_material_field(value: &mut Value, fields: &[&str], change: MaterialChange) {
     if let Some(obj) = value.as_object_mut() {
         let field = fields
             .iter()
             .find(|field| obj.contains_key(**field))
             .copied()
             .unwrap_or("x");
+        // The fallback RSA key already uses the usual mismatch sentinel.
+        // Preserve every non-colliding fixture and change only this field.
+        let replacement = match change {
+            MaterialChange::Malformed => SCANNER_SAFE_INVALID_MATERIAL,
+            MaterialChange::Mismatch
+                if obj.get(field).and_then(Value::as_str)
+                    == Some(SCANNER_SAFE_MISMATCHED_MATERIAL) =>
+            {
+                "AAAB"
+            }
+            MaterialChange::Mismatch => SCANNER_SAFE_MISMATCHED_MATERIAL,
+        };
         obj.insert(field.to_string(), Value::String(replacement.to_string()));
     }
 }

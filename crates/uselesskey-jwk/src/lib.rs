@@ -8,9 +8,11 @@
 //!
 //! # Examples
 //!
-//! Build a JWKS from individual JWK values:
+//! With the default `json` feature, build a JWKS from individual JWK values.
 //!
 //! ```
+//! # #[cfg(feature = "json")]
+//! # {
 //! use uselesskey_jwk::{JwksBuilder, RsaPublicJwk, PublicJwk};
 //!
 //! let jwk = PublicJwk::Rsa(RsaPublicJwk {
@@ -25,11 +27,14 @@
 //! let jwks = JwksBuilder::new().add_public(jwk).build();
 //! assert_eq!(jwks.keys.len(), 1);
 //! assert_eq!(jwks.keys[0].kid(), "key-1");
+//! # }
 //! ```
 //!
-//! Serialize a JWK to JSON:
+//! The same feature enables JSON serialization.
 //!
 //! ```
+//! # #[cfg(feature = "json")]
+//! # {
 //! use uselesskey_jwk::RsaPublicJwk;
 //!
 //! let jwk = RsaPublicJwk {
@@ -41,6 +46,7 @@
 //!     e: "AQAB".to_string(),
 //! };
 //! assert_eq!(jwk.kid(), "key-1");
+//! # }
 //! ```
 
 #[doc(hidden)]
