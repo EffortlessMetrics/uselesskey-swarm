@@ -14,7 +14,7 @@ The router first classifies the change:
 | Change class | Target | Notes |
 | --- | --- | --- |
 | Docs, policy, plans, Rails, goal, issue-template, and selected metadata paths | `docs` | Runs the hosted docs/policy light path. |
-| Workflow changes | `workflow` | Runs hosted workflow validation and the no-bare-self-hosted guard; it does not run Rust CI. |
+| Workflows, action metadata, and actionlint, jactionlint or Dependabot configuration | `workflow` | Runs focused policy tests, the no-panic check, the no-bare-self-hosted guard and offline jactionlint on the hosted runner. |
 | Rust or mixed implementation changes | self-hosted Rust runner when available | Uses org-level runner discovery and the CX43/CPX42/CX53 capacity contract. |
 | Fork PRs | `github` | Hosted fallback is allowed for fork safety. |
 | Push to `main`, or `workflow_dispatch` with `run_full_gate=true` | `main-full` | Runs the full gate on the organization `cx53` / `rust-large` self-hosted tier and makes the normalized result follow that job. |
@@ -26,6 +26,14 @@ Every routed Rust run uploads a `proof-route` artifact from
 changed surfaces, the selected target, the router reason, merge blockers,
 required and advisory checks, skipped-by-policy notes, and local reproduction
 commands.
+
+For a PR test merge, the router checks that the second parent is the PR head
+and the first parent includes the event base. It compares the tested tree with
+that first parent so an intervening change on `main` cannot be attributed to
+the PR. A direct head checkout uses the merge base. Renames count both paths.
+For same-repository PRs, an unverifiable comparison fails with `invalid_pr_diff`.
+Check the event SHAs and checkout history before retrying. Fork PRs take the
+hosted route before classification.
 
 The receipt also records the exact GitHub workflow `run_id`, `run_attempt`,
 commit `sha`, and `ref` that produced the routing decision. These fields bind
@@ -175,11 +183,19 @@ the PR's `pull_request` check rollup used by branch protection.
 When changing the routed workflow or its policy test, run:
 
 ```bash
-cargo test -p xtask routed_rust_workflow_uses_org_runner_discovery_and_capacity_contract
+cargo test -p xtask routed_
+cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch
+cargo test -p xtask workflow_validation_uses_pinned_offline_jactionlint
 cargo test -p xtask workflow_hygiene_guard
+cargo xtask no-panic check
 bash ci/check-bare-self-hosted.sh .github/workflows
+uvx --from jactionlint==2.5.0 jactionlint --profile correctness --no-online --shellcheck= --pyflakes=
 git diff --check
 ```
+
+The coverage job and the docs-policy job both install their tools with the
+same immutable `taiki-e/install-action` revision. The coverage test above checks
+both steps. Workflow validation runs that test even when coverage is skipped.
 
 Add broader `xtask` policy tests when the change affects more than one routed
 contract.

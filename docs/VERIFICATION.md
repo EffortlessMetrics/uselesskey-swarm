@@ -171,23 +171,17 @@ target/release-evidence/webhook/webhook-contract-pack-proof.json
 
 ## Pull Request Evidence
 
-Pull requests run advisory `ripr` PR evidence, `ripr` review guidance, impacted
-evidence, fast gates, docs-sync, publish preflight, example smoke checks, and
-targeted mutation when routing rules require it.
+Check the selected [PR route](ci/routed-rust-workflow.md) before drawing
+conclusions from a green `Uselesskey Rust Small Result`. For example, the
+hosted Rust fallback runs `cargo check --workspace --locked --all-targets`.
+The self-hosted `cargo xtask pr` path selects tests by changed crate and
+can skip tests for documentation-only changes.
 
-`ripr` may suggest focused tests or route targeted mutation. It does not edit
-code, generate tests, run mutation, or make merge decisions by default.
-
-The first-screen PR evidence summary is generated from machine-readable
-artifacts and written to:
-
-```text
-target/ripr/pr/summary.md
-```
-
-Line-placeable `ripr` review guidance is emitted as non-blocking annotations
-from `comments[]` only. Summary-only findings stay in summaries and artifacts;
-inline PR comments are disabled by default.
+Authors can run `cargo xtask ripr-pr` to identify weak assertions and read
+`target/ripr/pr/summary.md`. Run `cargo xtask impacted-evidence --base origin/main`
+to find affected crates. Add and run focused owner tests where the existing
+assertions miss the changed behavior. See [test evidence lanes](ci/test-evidence-lanes.md)
+for the optional review commands and their output files.
 
 Pull request artifacts and summaries are diff-scoped. They must not be reused
 as repo-scope README badges.
