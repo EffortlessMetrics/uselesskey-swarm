@@ -3145,6 +3145,54 @@ jobs:
     }
 
     #[test]
+    fn routed_runner_api_failures_need_only_bash() -> Result<()> {
+        let workflow = include_str!("../../.github/workflows/em-ci-routed-rust.yml");
+        let body = workflow
+            .split_once("          runner_api_failure() {\n")
+            .and_then(|(_, rest)| rest.split_once("\n          }"))
+            .map(|(body, _)| body)
+            .context("missing runner API error classifier")?;
+        // Execute the workflow's own classifier without optional tools or
+        // credentials. Always pass the synthetic response as data.
+        let script = format!(
+            "set -eu\nPATH=''\nemit() {{ printf '%s' \"$*\"; }}\nrunner_api_failure() {{\n{body}\n}}\nrunner_api_failure \"$1\""
+        );
+        for (message, reason) in [
+            ("HTTP 401", "runner_token_unauthorized"),
+            ("401", "runner_token_unauthorized"),
+            (
+                "gh: Bad credentials (HTTP 401)",
+                "runner_token_unauthorized",
+            ),
+            ("gh: Bad credentials", "runner_token_unauthorized"),
+            ("HTTP 403", "runner_token_forbidden"),
+            ("HTTP/2 403 Forbidden", "runner_token_forbidden"),
+            (
+                "gh: Resource not accessible by integration",
+                "runner_token_forbidden",
+            ),
+            ("HTTP 500 (request 14012)", "runner_api_failed"),
+            ("HTTP 500 (request 401)", "runner_api_failed"),
+            ("error 4032", "runner_api_failed"),
+            ("timeout", "runner_api_failed"),
+        ] {
+            let output = Command::new("bash")
+                .args(["-c", &script, "router", message])
+                .env_remove("GH_TOKEN")
+                .env_remove("GITHUB_TOKEN")
+                .output()
+                .context("execute runner error classifier")?;
+            assert!(output.status.success() && output.stderr.is_empty());
+            assert_eq!(
+                String::from_utf8(output.stdout)?,
+                format!("route-fail {reason} true false"),
+                "wrong disposition for {message}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn routed_rust_workflow_uses_org_runner_discovery_and_capacity_contract() -> Result<()> {
         let workflow_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../.github/workflows/em-ci-routed-rust.yml");
@@ -3195,6 +3243,9 @@ jobs:
             "emit \"workflow\" \"workflow_validation\" \"false\" \"false\"",
             "emit \"route-fail\" \"mixed_workflow_and_rust_requires_split\" \"true\" \"false\"",
             "emit \"route-fail\" \"runner_token_missing\" \"true\" \"false\"",
+            "runner_api_failure \"$(<\"$api_error\")\"",
+            "REASON: ${{ needs.route-uselesskey-rust-small.outputs.reason }}",
+            "echo \"runner routing failed: ${REASON:-<empty>}\" >&2",
             "emit \"route-fail\" \"runner_api_failed\" \"true\" \"false\"",
             "local runner_size_label=\"$2\"",
             "--arg runner_size_label \"$runner_size_label\"",
