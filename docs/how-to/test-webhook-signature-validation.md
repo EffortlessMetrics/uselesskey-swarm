@@ -21,12 +21,23 @@ let fixture = fx.webhook_stripe("payment", WebhookPayloadSpec::Canonical);
 
 let stale = fixture.near_miss_stale_timestamp(300);
 let wrong_secret = fixture.near_miss_wrong_secret();
-let tampered = fixture.near_miss_tampered_payload();
+let mut tampered = fixture.near_miss_tampered_payload();
+// Restore what the sender actually signed on 0.9.1 and 0.10.0.
+tampered.headers.clone_from(&fixture.headers);
+tampered.signature_input.clone_from(&fixture.signature_input);
+assert!(tampered.payload == format!("{}\n", fixture.payload));
 
 assert_eq!(stale.scenario, NearMissScenario::StaleTimestamp);
 assert_eq!(wrong_secret.scenario, NearMissScenario::WrongSecret);
 assert_eq!(tampered.scenario, NearMissScenario::TamperedPayload);
 ```
+
+Verify the raw request body with the original configured secret. In this
+checkout, `near_miss_tampered_payload()` retains the original headers and
+signed input while appending a newline to the delivered body. Versions 0.9.1
+and 0.10.0 re-sign the changed bytes, so the example restores the original
+headers and signed input. You can omit those two assignments with the
+corrected helper. The CLI bundle already preserves the original signature.
 
 ## Next pre-1.0 minor helpers
 

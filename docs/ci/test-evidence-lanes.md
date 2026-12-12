@@ -23,7 +23,7 @@ looks weakly exposed; it does not prove that behavior is correct.
 
 ## Lane 1: PR Fast Evidence
 
-Runs on every pull request.
+The selected route determines which checks run on a pull request.
 
 Purpose:
 
@@ -32,7 +32,7 @@ Purpose:
 - show whether changed behavior appears to reach a meaningful test oracle;
 - keep ordinary review feedback fast enough to act on.
 
-Typical signals:
+Choose additional local checks according to the changed surface.
 
 - formatting and Clippy;
 - impact-scoped tests;
@@ -62,8 +62,8 @@ Blocking posture:
 
 ## Performance Evidence
 
-Performance evidence runs in the PR/main CI perf job and in the dedicated
-scheduled/manual workflow at `.github/workflows/performance.yml`.
+Performance evidence runs in the scheduled or manually triggered workflow
+at `.github/workflows/performance.yml`.
 
 Run the local performance evidence command with:
 
@@ -159,8 +159,6 @@ machine-readable PR artifacts after `ripr` review guidance and impacted
 evidence have been produced. Missing data is represented explicitly rather than
 filled in from prose.
 
-Pull request CI uploads that directory as the `ripr-pr` artifact.
-
 `cargo xtask ripr-review-comments` runs `ripr review-comments` with explicit
 root, base, head, and output paths. It writes advisory review guidance under
 `target/ripr/review/`:
@@ -168,10 +166,8 @@ root, base, head, and output paths. It writes advisory review guidance under
 - `comments.json`;
 - `comments.md`.
 
-Pull request CI uploads that directory as the `ripr-review` artifact, appends
-`comments.md` to the step summary, and emits non-blocking warning annotations
-from `comments[]` only. `summary_only[]` stays in the summary and artifact;
-inline PR comments are disabled by default.
+Use `comments[]` for findings with a file and line. Keep `summary_only[]` in
+the summary. Running this command locally does not post review comments.
 
 If `ripr` is not installed, the command writes skipped artifacts with a clear
 reason and exits successfully. Other `ripr` runtime failures should fail the
@@ -185,10 +181,7 @@ report includes a `ripr` routing section that classifies severe exposure gaps,
 maps them to public owner crate surfaces where possible, and lists the
 focused-test actions expected from the PR author.
 
-Pull request CI runs `cargo xtask impacted-evidence` after `ripr-pr` and uploads
-`target/xtask/impacted-evidence/` as the `impacted-evidence` artifact.
-
-The PR workflow also writes a GitHub step summary after the evidence-producing
-steps. The summary lists fast-gate statuses, RIPR counts and severe-gap routing,
-impacted owner crates, suggested actions, and the uploaded artifact names. It is a review aid; the underlying gates and artifacts
-remain the source of truth.
+The routed pull request workflow does not automatically run these advisory
+commands or upload their directories. When you use them, report findings
+and the focused tests you ran in the PR. Separate skipped analysis from an
+analysis that ran and found no gaps.

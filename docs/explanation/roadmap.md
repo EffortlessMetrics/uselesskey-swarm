@@ -1,100 +1,64 @@
 # Roadmap
 
-This roadmap reflects the strategic direction for uselesskey as a **test-fixture
-layer** (not a crypto library). It describes development direction in
-`uselesskey-swarm`; it does not move release, publish, signing, tag, crates.io,
-GitHub Release, or source-sync authority out of `EffortlessMetrics/uselesskey`.
+The development repository is `EffortlessMetrics/uselesskey-swarm`. The
+[source repository](https://github.com/EffortlessMetrics/uselesskey)
+owns releases, tags, signing, publication and source synchronization.
 
-`v0.10.0` is the current published baseline. The source repository's
-[`v0.10.0` post-release audit](https://github.com/EffortlessMetrics/uselesskey/blob/main/docs/release/post-release-audit-v0.10.0.md)
-records all intended publish crates at `0.10.0`, docs.rs success, and passing
-published-version CLI/facade adoption smoke. Swarm still needs a reviewed
-post-release reconciliation of package metadata and generated copyable snippets;
-do not represent newer swarm-only work as part of the already-published
-`v0.10.0` payload.
+## Published baseline
+
+The latest release is [v0.10.0](https://github.com/EffortlessMetrics/uselesskey/releases/tag/v0.10.0).
+The [source audit](https://github.com/EffortlessMetrics/uselesskey/blob/4c307ab159743472679087898a80a900d70c2109/docs/release/post-release-audit-v0.10.0.md)
+records its crate inventory, docs.rs status and installed CLI and facade
+checks. Some swarm manifests and copyable examples still target `0.9.1`.
+[Issue #667](https://github.com/EffortlessMetrics/uselesskey-swarm/issues/667)
+tracks the package and example versions. A path dependency selects the
+checkout and can include changes that neither published version contains.
 
 ## Now
 
-*Restore a truthful post-v0.10 development baseline and close real fixture-user gaps*
+The [consumer testing program](https://github.com/EffortlessMetrics/uselesskey-swarm/issues/655)
+starts with small projects that exercise real validators. Recent development changes include the following.
 
-- Keep `uselesskey-swarm` as the high-throughput development workspace for
-  fixture, CLI, docs, proof, and package-readiness improvements.
-- Reconcile the completed `v0.10.0` source release back into current swarm
-  status without overwriting later swarm work or importing release authority.
-- Prioritize concrete fixture/consumer correctness over catalog expansion. The
-  current product program is tracked in
-  [`#655`](https://github.com/EffortlessMetrics/uselesskey-swarm/issues/655),
-  beginning with the webhook tampered-body correction and portable downstream
-  consumer proof for webhook, TLS, and signed JWT workflows.
-- Keep source-path, packaged-candidate, and published-version evidence distinct.
-  A successful checkout smoke is not publication proof, and a metadata receipt
-  is not downstream verifier proof.
-- Keep the committed source-of-truth graph healthy: `.rails/index.toml`,
-  `.rails/migration-status.md`, `.uselesskey/goals/`, `policy/*.toml`,
-  `docs/status/*`, plans, handoffs, and release records must agree. Draft
-  Rails PR #641 is the current integration point; this roadmap does not activate
-  a competing lane.
-- Treat `Uselesskey Rust Small Result` and `Source of Truth Advisory` as the
-  current swarm PR proof surfaces while keeping their claim boundaries explicit.
-  Compile-only fallback proof does not substitute for a focused behavioral test.
-- Preserve the source/release boundary: swarm can prepare and validate release
-  readiness, but does not publish, tag, sign, push to crates.io, create GitHub
-  releases, or move source-sync authority without an explicit source release
-  lane.
+- [#672](https://github.com/EffortlessMetrics/uselesskey-swarm/pull/672) preserves
+  the original signature when a webhook body changes. Versions 0.9.1 and
+  0.10.0 re-sign the changed bytes. See the [compatibility example](../how-to/test-webhook-signature-validation.md).
+- [#694](https://github.com/EffortlessMetrics/uselesskey-swarm/pull/694) removes
+  private workspace dependencies from eight [standalone projects](../../examples/external/README.md).
+- [#697](https://github.com/EffortlessMetrics/uselesskey-swarm/pull/697) adds
+  checked X.509 chain generation and propagates errors from TLS bundles.
 
 ## Next
 
-*Turn the existing fixture surface into portable, executable consumer proof*
+- Verify webhook signatures over delivered bytes, complete the rustls
+  handshake examples and test signed JWT claim rejections.
+- Record the packages each copied project resolved and the cases it ran.
+  Separate source, packaged and installed-version results.
+- Compare fixture bytes and serialized outputs before accepting changes to
+  dependencies, derivation or bundle recipes. Preserve existing bundles
+  when generation fails or a destination contains different files.
+- Select a bounded set of verified changes for the next source handoff.
 
-- Correct the released webhook tampered-payload negative so the delivered body
-  and preserved signature actually mismatch while valid fixture identity remains
-  unchanged.
-- Make advertised external examples literally portable: no unpublished workspace
-  helper may be silently patched into a project claimed as independently
-  copyable.
-- Promote existing owner-crate behavior into small downstream recipes rather
-  than rebuilding protocol stacks: real webhook HMAC verification, rustls
-  handshake/certificate negatives, and signed JWT claim-policy negatives.
-- Extend existing adoption smoke with resolved dependency-origin and executed
-  test-case receipts instead of adding another parallel harness.
-- Compare released and candidate fixture identity/serialized outputs at the
-  touched family boundary before accepting dependency or serializer drift.
-- Define bundle recipe/version and interrupted-rerun behavior only where current
-  evidence shows the installed workflow needs a stronger contract; do not turn
-  every future improvement into a release prerequisite.
-- Select the next source handoff from coherent completed user value. A narrow
-  correctness release can proceed without waiting for every optional dependency
-  major, OIDC rotation experiment, economics study, or adoption follow-up.
+For development checks, see [routed PR validation](../ci/routed-rust-workflow.md).
+Use the [Rails index](../../.rails/index.toml) for current work selection.
 
 ## Completed Swarm Lanes
 
-- v0.10.0 release readiness packet, package dry-run, installed CLI smoke, and
-  facade smoke; the source release subsequently published on June 20, 2026.
-- Source-of-truth control plane, PR body generation, repo contract reporting,
-  and closeout generation.
-- Contract-pack and workflow binding for OIDC/JWKS, JWT/token negatives,
-  webhook, TLS/X.509, downstream CI recipes, and metadata-only audit packets.
-- Historical v0.7.0 follow-up execution is archived in
-  [`roadmap-followups-0251.md`](roadmap-followups-0251.md).
+- Prepared the v0.10.0 readiness packet, package dry runs and installed CLI
+  and facade checks. The source repository published the release on June 20, 2026.
+- Added PR body generation, repository contract reporting and closeout generation.
+- Connected OIDC/JWKS, JWT and token negatives, webhook and TLS fixtures to
+  downstream CI recipes and metadata-only audit packets.
+- Archived [v0.7.0 follow-up work](roadmap-followups-0251.md).
 
 ## Shipped
 
 ### v0.10.0 (2026-06-20)
 
-*External adoption, installed audit, and real workflow closure*
-
-- Published all intended public/facade/adapter/CLI crates at `0.10.0` from
-  source tag `5ea65e1cc6309042731cf4ec91cb39f00a91253a`.
-- Added and exercised clean-project external-adoption paths, installed bundle
-  audit/CI receipts, profile discovery and inspection UX, and downstream policy
-  recipes.
-- Expanded realistic workflow and negative-fixture coverage around OIDC/JWKS,
-  webhook, token, TLS/X.509, and related public fixture families.
-- Passed published-version CLI/facade/CI-recipe smoke and crates.io install smoke
-  from isolated Cargo state after publication.
-- See the source repository
-  [`post-release audit`](https://github.com/EffortlessMetrics/uselesskey/blob/main/docs/release/post-release-audit-v0.10.0.md)
-  for registry, docs.rs, tag, package, and published-smoke receipts.
+The [release tag](https://github.com/EffortlessMetrics/uselesskey/tree/5ea65e1cc6309042731cf4ec91cb39f00a91253a)
+identifies the source used to publish the fixture crates, facade, adapters
+and CLI. The release added external consumer examples, installed bundle
+audits and CI receipts. Its verification covered registry installation,
+CLI profiles and the published facade.
 
 ### v0.6.0 (2026-04-08)
 

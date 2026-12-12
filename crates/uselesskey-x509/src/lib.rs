@@ -78,7 +78,7 @@ pub mod srp;
 mod testutil;
 
 pub use cert::{DOMAIN_X509_CERT, X509Cert, X509FactoryExt};
-pub use chain::{DOMAIN_X509_CHAIN, X509Chain};
+pub use chain::{DOMAIN_X509_CHAIN, X509Chain, X509ChainError};
 pub use srp::chain_negative::ChainNegative;
 pub use srp::negative::X509Negative;
 pub use srp::spec::{ChainSpec, KeyUsage, NotBeforeOffset, X509Spec};
