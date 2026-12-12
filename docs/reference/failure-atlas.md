@@ -43,6 +43,7 @@ do not make an authorization decision meaningful by themselves.
 
 | Fixture | Failure class | Expected downstream rejection | Generate with |
 | --- | --- | --- | --- |
+| `WebhookFixture::near_miss_tampered_payload` or `requests/negative-tampered-body.json` | body and signature mismatch | the original signature verifies only after restoring the exact original body bytes | checkout with the correction, or `uselesskey bundle --profile webhook` |
 | `requests/negative-wrong-secret.json` | signature verification failure | verifier rejects a signature made with another secret | `uselesskey bundle --profile webhook` |
 | `requests/negative-stale-timestamp.json` | replay-window failure | verifier rejects a timestamp outside tolerance | `uselesskey bundle --profile webhook` |
 | `requests/negative-malformed-signature.json` | signature parse failure | parser or verifier rejects an unparsable signature header | `uselesskey bundle --profile webhook` |

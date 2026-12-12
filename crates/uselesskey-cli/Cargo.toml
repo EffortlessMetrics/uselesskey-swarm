@@ -54,6 +54,8 @@ uselesskey-webhook = { workspace = true, optional = true }
 uselesskey-x509 = { workspace = true, optional = true }
 
 [dev-dependencies]
+hex = "0.4"
+ring.workspace = true
 assert_cmd = "2.2.2"
 insta.workspace = true
 predicates = "3.1.3"
