@@ -184,6 +184,7 @@ When changing the routed workflow or its policy test, run:
 
 ```bash
 cargo test -p xtask routed_
+cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch
 cargo test -p xtask workflow_validation_uses_pinned_offline_jactionlint
 cargo test -p xtask workflow_hygiene_guard
 cargo xtask no-panic check
@@ -191,6 +192,10 @@ bash ci/check-bare-self-hosted.sh .github/workflows
 uvx --from jactionlint==2.5.0 jactionlint --profile correctness --no-online --shellcheck= --pyflakes=
 git diff --check
 ```
+
+The coverage job and the docs-policy job both install their tools with the
+same immutable `taiki-e/install-action` revision. The coverage test above checks
+both steps. Workflow validation runs that test even when coverage is skipped.
 
 Add broader `xtask` policy tests when the change affects more than one routed
 contract.
