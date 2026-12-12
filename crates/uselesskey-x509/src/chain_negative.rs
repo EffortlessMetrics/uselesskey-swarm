@@ -7,15 +7,13 @@ use crate::chain::{X509Chain, X509ChainError};
 impl X509Chain {
     /// Generate a negative fixture and report certificate or CRL generation errors.
     pub fn try_negative(&self, neg: ChainNegative) -> Result<Self, X509ChainError> {
-        if let Some(error) = self.generation_error() {
-            return Err(error);
-        }
         self.negative(neg).into_result()
     }
 
     /// Generate a negative fixture variant of this chain.
     ///
-    /// The variant is cached separately from the valid chain.
+    /// The variant is cached separately from the valid chain. An unavailable
+    /// chain retains its original generation error and yields no material.
     ///
     /// # Examples
     ///
@@ -30,6 +28,9 @@ impl X509Chain {
     /// assert_ne!(chain.leaf_cert_der(), expired.leaf_cert_der());
     /// ```
     pub fn negative(&self, neg: ChainNegative) -> X509Chain {
+        if self.generation_error().is_some() {
+            return self.clone();
+        }
         let modified_spec = neg.apply_to_spec(self.spec());
         let variant = neg.variant_name();
         X509Chain::with_variant(

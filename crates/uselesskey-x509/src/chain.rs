@@ -506,7 +506,10 @@ impl X509Chain {
         self.inner.crl_pem.as_deref()
     }
 
-    /// Write the CRL PEM to a tempfile. Returns `None` if no CRL is present.
+    /// Write the CRL PEM to a tempfile.
+    ///
+    /// Returns `None` for a successfully generated chain without a CRL.
+    /// Generation and write failures return `Some(Err(_))`.
     ///
     /// # Examples
     ///
@@ -527,7 +530,10 @@ impl X509Chain {
             .map(|pem| TempArtifact::new_string("uselesskey-", ".crl.pem", pem))
     }
 
-    /// Write the CRL DER to a tempfile. Returns `None` if no CRL is present.
+    /// Write the CRL DER to a tempfile.
+    ///
+    /// Returns `None` for a successfully generated chain without a CRL.
+    /// Generation and write failures return `Some(Err(_))`.
     ///
     /// # Examples
     ///
@@ -596,7 +602,9 @@ fn load_chain_inner(
 ) -> Arc<ChainInner> {
     // Validate before narrowing the RSA size to the u32 in the stable cache
     // key. A huge usize must never alias or evict a valid chain.
-    if !(2048..=4096).contains(&spec.rsa_bits) {
+    // The signing backend also requires two equal-width prime factors,
+    // each a multiple of 512 bits. Reject unsupported widths before keygen.
+    if !matches!(spec.rsa_bits, 2048 | 3072 | 4096) {
         return Arc::new(ChainInner::unavailable(X509ChainError::RsaBits));
     }
     let spec_bytes = spec.stable_bytes();

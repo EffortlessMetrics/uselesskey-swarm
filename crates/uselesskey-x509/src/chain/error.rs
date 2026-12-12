@@ -4,7 +4,7 @@ use std::fmt;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum X509ChainError {
-    /// RSA key size is outside the signing backend's supported range.
+    /// RSA key size is unsupported by the signing backend.
     RsaBits,
     /// A certificate date is outside the encodable year range.
     Validity,
@@ -23,7 +23,7 @@ pub enum X509ChainError {
 impl fmt::Display for X509ChainError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::RsaBits => "X.509 chain requires an RSA key size from 2048 through 4096 bits",
+            Self::RsaBits => "X.509 chain requires an RSA key size of 2048, 3072, or 4096 bits",
             Self::Validity => "X.509 chain validity exceeds the encodable date range",
             Self::KeyRejected => "X.509 chain signing key rejected",
             Self::RootCertificate => "X.509 root certificate generation failed",

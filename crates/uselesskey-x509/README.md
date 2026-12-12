@@ -39,7 +39,7 @@ valid fixture for a rejection test.
 The existing `x509_chain` and `negative` methods keep their return types.
 On generation failure, `generation_error()` reports the cause, certificate
 and key accessors return empty outputs, and writers fail before creating
-files. The chain signing backend accepts RSA sizes from 2048 to 4096 bits.
+files. The chain signing backend accepts RSA sizes of 2048, 3072, or 4096 bits.
 
 ```rust
 use uselesskey_core::Factory;

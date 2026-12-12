@@ -119,7 +119,7 @@ pub trait X509FactoryExt {
 
     /// Generate a complete chain or report which generation step failed.
     ///
-    /// The signing backend accepts RSA key sizes from 2048 through 4096 bits.
+    /// The signing backend accepts RSA key sizes of 2048, 3072, or 4096 bits.
     /// Validity dates must fit the four-digit year range of X.509.
     ///
     /// ```

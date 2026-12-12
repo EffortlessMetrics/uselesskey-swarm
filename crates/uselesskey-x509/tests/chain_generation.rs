@@ -11,6 +11,8 @@ fn spec() -> ChainSpec {
 #[rstest]
 #[case::zero(0)]
 #[case::undersized(1024)]
+#[case::odd_width(2049)]
+#[case::unsupported_prime_width(2560)]
 #[case::oversized(4097)]
 #[case::overflow(usize::MAX)]
 fn invalid_rsa_size_never_publishes_partial_material(#[case] bits: usize) {
@@ -56,6 +58,22 @@ fn unencodable_dates_are_reported_before_signing(#[case] invalid: ChainSpec) {
 }
 
 #[test]
+fn a_negative_cannot_mask_a_failed_chain() {
+    let fx = Factory::deterministic_from_str("invalid-parent");
+    let parent = fx.x509_chain("service", spec().with_leaf_validity_days(u32::MAX));
+    // ExpiredLeaf overwrites the invalid interval, so recomputing would
+    // silently recover a failed parent and expose unrelated key material.
+    let negative = parent.expired_leaf();
+    assert_eq!(negative.generation_error(), Some(X509ChainError::Validity));
+    assert!(negative.leaf_private_key_pkcs8_der().is_empty());
+    assert!(negative.write_chain_pem().is_err());
+    assert!(matches!(
+        parent.try_negative(ChainNegative::ExpiredLeaf),
+        Err(X509ChainError::Validity)
+    ));
+}
+
+#[test]
 fn issuer_without_crl_signing_usage_reports_failure() -> Result<(), X509ChainError> {
     let fx = Factory::deterministic_from_str("chain-revocation");
     let valid = fx.try_x509_chain("service", spec())?;
@@ -67,12 +85,26 @@ fn issuer_without_crl_signing_usage_reports_failure() -> Result<(), X509ChainErr
     let failed = issuer.revoked_leaf();
     assert!(failed.crl_der().is_none());
     assert!(failed.leaf_cert_der().is_empty());
+    let next = failed.expired_leaf();
+    assert_eq!(
+        next.generation_error(),
+        Some(X509ChainError::RevocationList)
+    );
+    assert!(next.write_leaf_private_key_pem().is_err());
     assert!(matches!(failed.write_crl_der(), Some(Err(_))));
     assert!(matches!(failed.write_crl_pem(), Some(Err(_))));
     assert!(valid.write_crl_pem().is_none());
     let revoked = valid.try_negative(ChainNegative::RevokedLeaf)?;
     assert!(revoked.crl_der().is_some_and(|der| !der.is_empty()));
     assert!(revoked.crl_pem().is_some_and(|pem| !pem.is_empty()));
+    Ok(())
+}
+
+#[test]
+fn accepts_3072_bit_signing_keys() -> Result<(), X509ChainError> {
+    let fx = Factory::deterministic_from_str("chain-sizes");
+    let chain = fx.try_x509_chain("service", spec().with_rsa_bits(3072))?;
+    assert!(!chain.leaf_cert_der().is_empty());
     Ok(())
 }
 
