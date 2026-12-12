@@ -219,3 +219,104 @@ fn neither_directory_nor_file_links_are_followed() -> Result<()> {
     ensure!(outside.join("audit-surface.json").is_file());
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn linked_reports_cannot_overwrite_or_add_bundle_files() -> Result<()> {
+    use std::os::unix::fs::symlink;
+    let root = tempdir()?;
+    let bundle = root.path().join("bundle");
+    ensure!(generate(&bundle, "webhook", "one")?.status.success());
+    let before = snapshot(&bundle)?;
+    let manifest = bundle.join("manifest.json");
+    let path = bundle
+        .to_str()
+        .context("temporary directory must be UTF-8")?;
+    let dangling = root.path().join("dangling");
+    symlink(bundle.join("unmanaged"), &dangling)?;
+    let hard = root.path().join("alias");
+    fs::hard_link(&manifest, &hard)?;
+    for output in [dangling, hard] {
+        for args in [
+            &["inspect-bundle", path, "--out"][..],
+            &["export", "vault-kv-json", "--bundle-dir", path, "--out"],
+        ] {
+            ensure!(!cli(args, &output)?.status.success());
+            ensure!(
+                snapshot(&bundle)? == before,
+                "linked report changed the bundle"
+            );
+        }
+    }
+    for (name, other) in [
+        ("bundle-audit.json", "bundle-audit.md"),
+        ("bundle-audit.md", "bundle-audit.json"),
+    ] {
+        let dir = root.path().join(name);
+        fs::create_dir(&dir)?;
+        symlink(&manifest, dir.join(name))?;
+        ensure!(
+            !cli(&["audit-bundle", path, "--ci", "--out"], &dir)?
+                .status
+                .success()
+        );
+        ensure!(!dir.join(other).try_exists()?, "partial audit report");
+        ensure!(
+            snapshot(&bundle)? == before,
+            "linked audit report changed the bundle"
+        );
+    }
+    readers(&bundle, true)
+}
+
+#[test]
+fn failure_receipts_cannot_create_the_missing_input_directory() -> Result<()> {
+    let root = tempdir()?;
+    let bundle = root.path().join("absent").join("bundle");
+    let path = bundle
+        .to_str()
+        .context("temporary directory must be UTF-8")?;
+    for output in [bundle.clone(), bundle.join("reports")] {
+        let result = cli(&["audit-bundle", path, "--ci", "--out"], &output)?;
+        ensure!(!result.status.success());
+        ensure!(!bundle.try_exists()?, "audit created input");
+    }
+    let separate = root.path().join("audit");
+    let result = cli(&["audit-bundle", path, "--ci", "--out"], &separate)?;
+    ensure!(!result.status.success());
+    ensure!(!bundle.try_exists()?);
+    ensure!(fs::read_to_string(separate.join("bundle-audit.json"))?.contains("missing_manifest"));
+    Ok(())
+}
+
+#[test]
+fn removing_only_artifacts_cannot_downgrade_current_verification() -> Result<()> {
+    let root = tempdir()?;
+    let bundle = root.path().join("bundle");
+    ensure!(generate(&bundle, "webhook", "one")?.status.success());
+    let path = bundle.join("manifest.json");
+    let mut manifest: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    manifest
+        .as_object_mut()
+        .context("manifest object")?
+        .remove("artifacts");
+    fs::write(&path, serde_json::to_vec_pretty(&manifest)?)?;
+    readers(&bundle, false)?;
+    fs::write(bundle.join("extra"), "unmanaged")?;
+    readers(&bundle, false)
+}
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_output_paths_do_not_panic_after_publication() -> Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let root = tempdir()?;
+    let bundle = root
+        .path()
+        .join(std::ffi::OsStr::from_bytes(b"bundle-\xff"));
+    let result = generate(&bundle, "webhook", "one")?;
+    ensure!(result.status.success());
+    let summary: Value = serde_json::from_slice(&result.stdout)?;
+    ensure!(summary["bundle_dir"].is_string());
+    readers(&bundle, true)
+}

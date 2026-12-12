@@ -212,27 +212,71 @@ fn inventory(root: &Path, files: &[String], legacy: bool) -> Result<()> {
     Ok(())
 }
 
-/// Do not invalidate the bundle immediately after certifying it. Resolve
-/// existing ancestors, including links, before creating an output path.
+/// Resolve the existing portion of a path, then append any missing components.
+/// This keeps a failed audit from creating its missing input as the report directory.
+fn location(path: &Path) -> Result<PathBuf> {
+    let absolute = std::path::absolute(path)?;
+    for ancestor in absolute.ancestors() {
+        match ancestor.canonicalize() {
+            Ok(mut existing) => {
+                let missing = absolute.strip_prefix(ancestor)?;
+                if !missing.as_os_str().is_empty() {
+                    existing.push(missing);
+                }
+                return Ok(existing);
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                ensure!(
+                    ancestor.file_name().is_some(),
+                    "ambiguous missing directory in output path"
+                );
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
+    bail!("cannot resolve bundle or output path")
+}
+
+/// Refuse aliases before creating anything. A dangling link would otherwise
+/// make it possible to add a file to a bundle that just passed verification.
 pub(super) fn check_output(bundle: &Path, output: Option<&Path>) -> Result<()> {
     let Some(output) = output else { return Ok(()) };
-    if !bundle.try_exists()? {
-        // Audit should still be able to write a missing-manifest receipt.
-        return Ok(());
-    }
-    let root = bundle.canonicalize()?;
-    let absolute = std::path::absolute(output)?;
-    for ancestor in absolute.ancestors() {
-        if ancestor.try_exists()? {
+    ensure!(
+        !location(output)?.starts_with(location(bundle)?),
+        "choose an --out path outside the input bundle"
+    );
+    match output.components().as_path().symlink_metadata() {
+        Ok(meta) => {
             ensure!(
-                !ancestor.canonicalize()?.starts_with(&root),
-                "choose an --out path outside the input bundle"
+                !is_link(&meta) && (meta.is_file() || meta.is_dir()),
+                "refusing a linked or special --out path"
             );
-            return Ok(());
+            #[cfg(unix)]
+            if meta.is_file() {
+                use std::os::unix::fs::MetadataExt;
+                ensure!(meta.nlink() == 1, "refusing a hard-linked --out file");
+            }
+            Ok(())
         }
-        ensure!(ancestor.file_name().is_some(), "cannot resolve --out path");
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err.into()),
     }
-    bail!("cannot resolve --out path")
+}
+
+/// Replacing the output directory entry preserves other links to the old
+/// file, even on platforms without a portable link-count check.
+pub(super) fn write_report(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    temporary.write_all(bytes)?;
+    temporary
+        .persist(path)
+        .with_context(|| format!("publish output {}", path.display()))?;
+    Ok(())
 }
 
 #[cfg(test)]

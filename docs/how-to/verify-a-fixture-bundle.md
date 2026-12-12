@@ -46,8 +46,8 @@ trusted, writable parent directory and one writer at a time. No cross-platform
 atomic directory replacement or power-loss durability is assumed.
 
 Current bundles report `scope: directory` and reject unmanaged files, links and
-special files. Legacy manifests without artifact metadata report
-`scope: manifest`. This only verifies the listed recipe and says nothing about
+special files. Legacy manifests without artifact or receipt metadata
+report `scope: manifest`. This only verifies the listed recipe and says nothing about
 other files being safe to share. Use strict audit for a full inventory check.
 
 `verify-bundle` proves local bundle consistency:

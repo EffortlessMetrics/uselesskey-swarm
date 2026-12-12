@@ -686,7 +686,7 @@ fn run_bundle(args: BundleArgs) -> Result<()> {
     let manifest = bundle_output::publish(&out_dir, |stage| build_bundle(args, stage))?;
 
     emit_artifact(
-        &Artifact::Json(json!({"bundle_dir": out_dir, "manifest": manifest})),
+        &Artifact::Json(json!({"bundle_dir": out_dir.to_string_lossy(), "manifest": manifest})),
         None,
     )
 }
@@ -754,8 +754,8 @@ fn run_verify_bundle(args: VerifyBundleArgs) -> Result<()> {
             "verify_bundle": {
                 "status": "ok",
                 "scope": verification_scope(&manifest),
-                "bundle_dir": bundle_dir,
-                "manifest": manifest_path,
+                "bundle_dir": bundle_dir.to_string_lossy(),
+                "manifest": manifest_path.to_string_lossy(),
                 "count": files.len(),
                 "files": files,
             }
@@ -774,7 +774,7 @@ fn run_inspect_bundle(args: InspectBundleArgs) -> Result<()> {
         .with_context(|| format!("failed to verify bundle {}", bundle_dir.display()))?;
     let summary = render_bundle_inspection_summary(&manifest, files.len());
 
-    emit_artifact(&Artifact::Text(summary), args.out.as_deref())
+    emit_bundle_text(summary, args.out.as_deref())
 }
 
 fn run_audit_bundle(args: AuditBundleArgs) -> Result<()> {
@@ -782,7 +782,13 @@ fn run_audit_bundle(args: AuditBundleArgs) -> Result<()> {
         bail!("audit-bundle --summary cannot be combined with --ci");
     }
 
-    bundle_output::check_output(args.bundle_dir()?, args.out.as_deref())?;
+    if let Some(dir) = args.out.as_deref() {
+        let source = args.bundle_dir()?;
+        bundle_output::check_output(source, Some(dir))?;
+        for path in audit_output_paths(dir) {
+            bundle_output::check_output(source, Some(&path))?;
+        }
+    }
     if args.ci {
         return run_audit_bundle_ci(args);
     }
@@ -820,9 +826,9 @@ fn run_audit_bundle(args: AuditBundleArgs) -> Result<()> {
                 "audit_bundle": {
                     "status": audit.status,
                     "bundle_dir": audit.bundle_path,
-                    "out": out_dir,
-                    "json": json_path,
-                    "markdown": md_path,
+                    "out": out_dir.to_string_lossy(),
+                    "json": json_path.to_string_lossy(),
+                    "markdown": md_path.to_string_lossy(),
                 }
             })),
             None,
@@ -881,16 +887,25 @@ fn run_audit_bundle_ci(args: AuditBundleArgs) -> Result<()> {
     }
 }
 
+fn audit_output_paths(out_dir: &Path) -> [PathBuf; 2] {
+    [
+        out_dir.join("bundle-audit.json"),
+        out_dir.join("bundle-audit.md"),
+    ]
+}
+
 fn write_bundle_audit_receipts(audit: &BundleAudit, out_dir: &Path) -> Result<(PathBuf, PathBuf)> {
-    fs::create_dir_all(out_dir)
-        .with_context(|| format!("failed to create audit directory {}", out_dir.display()))?;
-    let json_path = out_dir.join("bundle-audit.json");
-    let md_path = out_dir.join("bundle-audit.md");
-    fs::write(&json_path, serde_json::to_vec_pretty(audit)?)
-        .with_context(|| format!("failed to write {}", json_path.display()))?;
-    fs::write(&md_path, render_bundle_audit_markdown(audit))
-        .with_context(|| format!("failed to write {}", md_path.display()))?;
+    let [json_path, md_path] = audit_output_paths(out_dir);
+    bundle_output::write_report(&json_path, &serde_json::to_vec_pretty(audit)?)?;
+    bundle_output::write_report(&md_path, render_bundle_audit_markdown(audit).as_bytes())?;
     Ok((json_path, md_path))
+}
+
+fn emit_bundle_text(text: String, output: Option<&Path>) -> Result<()> {
+    match output {
+        Some(path) => bundle_output::write_report(path, text.as_bytes()),
+        None => write_artifact_to_stdout(&Artifact::Text(text)),
+    }
 }
 
 fn run_export(args: ExportArgs) -> Result<()> {
@@ -904,14 +919,14 @@ fn run_export_k8s(args: ExportK8sArgs) -> Result<()> {
     bundle_output::check_output(&args.bundle_dir, args.out.as_deref())?;
     let artifacts = load_bundle_export_artifacts(&args.bundle_dir)?;
     let payload = render_k8s_secret_yaml(&args.name, args.namespace.as_deref(), &artifacts);
-    emit_artifact(&Artifact::Text(payload), args.out.as_deref())
+    emit_bundle_text(payload, args.out.as_deref())
 }
 
 fn run_export_vault_kv_json(args: ExportVaultKvJsonArgs) -> Result<()> {
     bundle_output::check_output(&args.bundle_dir, args.out.as_deref())?;
     let artifacts = load_bundle_export_artifacts(&args.bundle_dir)?;
     let payload = render_vault_kv_json(&artifacts).context("failed to render Vault KV payload")?;
-    emit_artifact(&Artifact::Text(payload), args.out.as_deref())
+    emit_bundle_text(payload, args.out.as_deref())
 }
 
 fn run_inspect(args: InspectArgs) -> Result<()> {
@@ -991,6 +1006,9 @@ fn load_bundle_manifest(path: &Path) -> Result<BundleManifest> {
         .with_context(|| format!("failed to parse {}", path.display()))?;
     if manifest.version != 1 {
         bail!("unsupported bundle manifest version {}", manifest.version);
+    }
+    if manifest.artifacts.is_empty() && !manifest.receipts.is_empty() {
+        bail!("bundle verification failed: artifact metadata missing");
     }
     Ok(manifest)
 }
