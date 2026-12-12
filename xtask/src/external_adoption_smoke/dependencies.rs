@@ -56,6 +56,12 @@ fn select_dependencies(input: &str, source: &FacadeDependency) -> Result<String>
 }
 
 fn select_in_table(manifest: &mut Table, source: &FacadeDependency) -> Result<()> {
+    // Pre-2024 Cargo also accepts underscore spellings. Reject them even if
+    // a canonical table is present, so dependencies cannot escape selection.
+    ensure!(
+        !manifest.contains_key("dev_dependencies") && !manifest.contains_key("build_dependencies"),
+        "portable examples must use dev-dependencies and build-dependencies"
+    );
     for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
         let Some(deps) = manifest.get_mut(section) else {
             continue;
@@ -181,6 +187,30 @@ mod tests {
         let facade = Path::new("crates").join(std::ffi::OsStr::from_bytes(b"product-\xff"));
         let source = FacadeDependency::Path(facade);
         assert!(select_dependencies(MANIFEST, &source).is_err());
+    }
+
+    #[test]
+    fn rejects_legacy_dependency_sections_in_root_and_target_tables() {
+        for prefix in ["", "target.'cfg(unix)'."] {
+            for section in ["dev_dependencies", "build_dependencies"] {
+                let input = format!(
+                    r#"[workspace]
+[package]
+edition = "2021"
+[{prefix}{section}]
+support = {{ package = "uselesskey-test-support", path = "../helper" }}"#
+                );
+                for source in [
+                    FacadeDependency::Path("crates/uselesskey".into()),
+                    FacadeDependency::Version("0.10.0".into()),
+                ] {
+                    assert!(
+                        select_dependencies(&input, &source).is_err(),
+                        "{prefix}{section}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
