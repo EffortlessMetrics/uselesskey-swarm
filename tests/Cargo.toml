@@ -15,7 +15,7 @@ keywords = ["testing", "integration", "fixtures", "crypto", "deterministic"]
 [dependencies]
 # Core
 uselesskey-core = { path = "../crates/uselesskey-core", version = "0.9.1" }
-blake3.workspace = true
+blake3 = { workspace = true, features = ["std"] }
 
 # Key types (all optional features)
 uselesskey-rsa = { path = "../crates/uselesskey-rsa", version = "0.9.1", optional = true, features = ["jwk"] }

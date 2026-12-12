@@ -609,6 +609,45 @@ fn facade_default_feature_set_is_empty() {
     );
 }
 
+#[test]
+fn core_without_default_features_keeps_std_out_of_the_target_graph() -> Result<(), String> {
+    // Workspace feature unification can mask a broken standalone build.
+    // Exclude dev tools, build scripts and proc macros that run on the host.
+    let output = run_cargo(&[
+        "tree",
+        "--locked",
+        "-p",
+        "uselesskey-core",
+        "--no-default-features",
+        "--target",
+        "thumbv7em-none-eabi",
+        "--edges",
+        "normal,no-proc-macro",
+        "--no-dedupe",
+        "--prefix",
+        "none",
+        "--format",
+        "{p}|{f}",
+    ]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let tree = String::from_utf8_lossy(&output.stdout);
+    assert!(tree.lines().any(|line| line.starts_with("blake3 v")));
+    for line in tree.lines() {
+        let (_, features) = line
+            .rsplit_once('|')
+            .ok_or_else(|| format!("unexpected Cargo tree row {line}"))?;
+        assert!(
+            !features.split(',').any(|name| name == "std"),
+            "minimal core dependency enabled std: {line}"
+        );
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // 9. Token-only facade fixture compiles and stays RSA-free
 // ---------------------------------------------------------------------------
