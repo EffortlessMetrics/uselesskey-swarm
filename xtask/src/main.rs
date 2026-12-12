@@ -4551,19 +4551,21 @@ fn git_head_sha() -> Result<String> {
 }
 
 fn resolve_base_ref() -> String {
-    if let Ok(val) = env::var("XTASK_BASE_REF")
-        && !val.trim().is_empty()
-    {
-        return val;
-    }
+    base_ref_from(
+        env::var("XTASK_BASE_REF").ok(),
+        env::var("GITHUB_BASE_REF").ok(),
+    )
+}
 
-    if let Ok(val) = env::var("GITHUB_BASE_REF")
-        && !val.trim().is_empty()
-    {
-        return format!("origin/{val}");
-    }
-
-    "origin/main".to_string()
+fn base_ref_from(xtask: Option<String>, github: Option<String>) -> String {
+    xtask
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| {
+            github
+                .filter(|value| !value.trim().is_empty())
+                .map(|branch| format!("origin/{branch}"))
+        })
+        .unwrap_or_else(|| "origin/main".to_owned())
 }
 
 const RIPR_PR_DIR: &str = "target/ripr/pr";
@@ -6477,7 +6479,6 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Mutex;
 
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
     static CWD_LOCK: Mutex<()> = Mutex::new(());
 
     fn not_found() -> std::io::Error {
@@ -6574,13 +6575,6 @@ mod tests {
         assert!(status.success(), "git {} failed", args.join(" "));
     }
 
-    fn restore_env(key: &str, prev: Option<String>) {
-        match prev {
-            Some(val) => unsafe { env::set_var(key, val) },
-            None => unsafe { env::remove_var(key) },
-        }
-    }
-
     fn assert_versioned_dependency_snippet_files_from_cwd(
         cwd: &std::path::Path,
         workspace_root: &std::path::Path,
@@ -6633,44 +6627,28 @@ mod tests {
 
     #[test]
     fn resolve_base_ref_prefers_xtask_base_ref() {
-        let _lock = ENV_LOCK.lock().unwrap();
-        let prev_xtask = env::var("XTASK_BASE_REF").ok();
-        let prev_gh = env::var("GITHUB_BASE_REF").ok();
-
-        unsafe { env::set_var("XTASK_BASE_REF", "origin/feature-branch") };
-        unsafe { env::set_var("GITHUB_BASE_REF", "main") };
-        assert_eq!(resolve_base_ref(), "origin/feature-branch");
-
-        restore_env("XTASK_BASE_REF", prev_xtask);
-        restore_env("GITHUB_BASE_REF", prev_gh);
+        assert_eq!(
+            base_ref_from(Some("origin/feature-branch".into()), Some("main".into())),
+            "origin/feature-branch"
+        );
     }
 
     #[test]
     fn resolve_base_ref_uses_github_base_ref() {
-        let _lock = ENV_LOCK.lock().unwrap();
-        let prev_xtask = env::var("XTASK_BASE_REF").ok();
-        let prev_gh = env::var("GITHUB_BASE_REF").ok();
-
-        unsafe { env::remove_var("XTASK_BASE_REF") };
-        unsafe { env::set_var("GITHUB_BASE_REF", "dev") };
-        assert_eq!(resolve_base_ref(), "origin/dev");
-
-        restore_env("XTASK_BASE_REF", prev_xtask);
-        restore_env("GITHUB_BASE_REF", prev_gh);
+        assert_eq!(base_ref_from(None, Some("dev".into())), "origin/dev");
+        assert_eq!(
+            base_ref_from(Some("  ".into()), Some("dev".into())),
+            "origin/dev"
+        );
     }
 
     #[test]
     fn resolve_base_ref_defaults_to_origin_main() {
-        let _lock = ENV_LOCK.lock().unwrap();
-        let prev_xtask = env::var("XTASK_BASE_REF").ok();
-        let prev_gh = env::var("GITHUB_BASE_REF").ok();
-
-        unsafe { env::remove_var("XTASK_BASE_REF") };
-        unsafe { env::remove_var("GITHUB_BASE_REF") };
-        assert_eq!(resolve_base_ref(), "origin/main");
-
-        restore_env("XTASK_BASE_REF", prev_xtask);
-        restore_env("GITHUB_BASE_REF", prev_gh);
+        assert_eq!(base_ref_from(None, None), "origin/main");
+        assert_eq!(
+            base_ref_from(Some(String::new()), Some("  ".into())),
+            "origin/main"
+        );
     }
 
     #[test]

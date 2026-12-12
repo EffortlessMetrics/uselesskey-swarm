@@ -68,6 +68,7 @@ all-keys = ["rsa", "ecdsa", "ed25519", "hmac", "pgp", "ssh"]
 full = ["entropy", "all-keys", "token", "webhook", "x509", "jwk"]
 
 [dev-dependencies]
+uselesskey-test-support.workspace = true
 tempfile.workspace = true
 proptest.workspace = true
 criterion.workspace = true

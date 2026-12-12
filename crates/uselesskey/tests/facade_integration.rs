@@ -8,6 +8,7 @@ mod testutil;
 
 use std::sync::Arc;
 use uselesskey::prelude::*;
+use uselesskey_test_support::{TestResult, ensure, require_ok, with_test_env};
 
 fn deterministic_fx(seed_str: &str) -> Factory {
     Seed::from_env_value(seed_str)
@@ -918,20 +919,30 @@ fn factory_deterministic_mode() {
 }
 
 #[test]
-fn factory_deterministic_from_env() {
-    // Set a temporary env var and create factory from it
-    let var_name = "USELESSKEY_FACADE_TEST_SEED_TEMP";
-    unsafe { std::env::set_var(var_name, "test-seed-12345") };
-    let fx = Factory::deterministic_from_env(var_name).unwrap();
-    unsafe { std::env::remove_var(var_name) };
-
-    assert!(matches!(fx.mode(), Mode::Deterministic { .. }));
+fn factory_deterministic_from_env() -> TestResult<()> {
+    with_test_env(
+        "factory_deterministic_from_env",
+        "USELESSKEY_FACADE_TEST_SEED_TEMP",
+        Some("test-seed-12345"),
+        |var| {
+            let fx = require_ok(Factory::deterministic_from_env(var), "read seed")?;
+            ensure!(matches!(fx.mode(), Mode::Deterministic { .. }));
+            Ok(())
+        },
+    )
 }
 
 #[test]
-fn factory_deterministic_from_env_missing_returns_err() {
-    let result = Factory::deterministic_from_env("USELESSKEY_NONEXISTENT_VAR_12345");
-    assert!(result.is_err());
+fn factory_deterministic_from_env_missing_returns_err() -> TestResult<()> {
+    with_test_env(
+        "factory_deterministic_from_env_missing_returns_err",
+        "USELESSKEY_NONEXISTENT_VAR_12345",
+        None,
+        |var| {
+            ensure!(Factory::deterministic_from_env(var).is_err());
+            Ok(())
+        },
+    )
 }
 
 #[test]

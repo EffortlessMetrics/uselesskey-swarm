@@ -109,14 +109,12 @@
 //!
 //! In CI, you often want to read the seed from an environment variable:
 //!
-//! ```
+//! ```no_run
 //! use uselesskey::Factory;
 //!
-//! // This reads from the environment variable and parses the seed
-//! // Returns Err if the variable is not set
-//! # unsafe { std::env::set_var("USELESSKEY_SEED", "ci-build-12345") };
-//! let fx = Factory::deterministic_from_env("USELESSKEY_SEED").unwrap();
-//! # unsafe { std::env::remove_var("USELESSKEY_SEED") };
+//! // Propagate missing variables and malformed hex seeds to the test runner.
+//! let fx = Factory::deterministic_from_env("USELESSKEY_SEED")?;
+//! # Ok::<(), uselesskey::Error>(())
 //! ```
 //!
 //! # Negative Fixtures

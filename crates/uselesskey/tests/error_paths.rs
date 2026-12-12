@@ -8,6 +8,7 @@
 mod testutil;
 
 use uselesskey::prelude::*;
+use uselesskey_test_support::{TestResult, ensure, require_some, with_test_env};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -387,12 +388,20 @@ fn random_mode_hmac_produces_valid_secret() {
 // ===========================================================================
 
 #[test]
-fn deterministic_from_env_missing_var_returns_error() {
-    let result = Factory::deterministic_from_env("USELESSKEY_NONEXISTENT_VAR_12345");
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains("USELESSKEY_NONEXISTENT_VAR_12345"));
+fn deterministic_from_env_missing_var_returns_error() -> TestResult<()> {
+    with_test_env(
+        "deterministic_from_env_missing_var_returns_error",
+        "USELESSKEY_NONEXISTENT_VAR_12345",
+        None,
+        |var| {
+            let err = require_some(
+                Factory::deterministic_from_env(var).err(),
+                "missing seed error",
+            )?;
+            ensure!(err.to_string().contains(var));
+            Ok(())
+        },
+    )
 }
 
 // ===========================================================================

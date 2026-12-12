@@ -16,13 +16,13 @@ generated_at = "2026-12-12"
 generated_by = "cargo xtask no-panic baseline"
 
 [summary]
-total = 3328
+total = 3316
 
 [summary.by_family]
-expect = 1983
-panic_macro = 109
+expect = 1980
+panic_macro = 106
 unreachable = 4
-unwrap = 1232
+unwrap = 1226
 
 [[entry]]
 path = "crates/uselesskey-aws-lc-rs/src/lib.rs"
@@ -2935,46 +2935,6 @@ selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = "h.join().unwrap();"
 count = 3
-
-[[entry]]
-path = "crates/uselesskey-core/tests/factory_env.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = '.expect("                   ")'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-core/tests/factory_env.rs"
-family = "expect"
-selector_kind = "method_call"
-selector_callee = "expect"
-snippet = 'let fx = Factory::deterministic_from_env(&var).expect("                              ");'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-core/tests/factory_env.rs"
-family = "panic_macro"
-selector_kind = "macro"
-selector_callee = "panic"
-snippet = 'Mode::Random => panic!("                           "),'
-count = 1
-
-[[entry]]
-path = "crates/uselesskey-core/tests/factory_env.rs"
-family = "panic_macro"
-selector_kind = "macro"
-selector_callee = "panic"
-snippet = 'other => panic!("                           "),'
-count = 2
-
-[[entry]]
-path = "crates/uselesskey-core/tests/factory_env.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = 'let expected = Seed::from_env_value("         ").unwrap();'
-count = 1
 
 [[entry]]
 path = "crates/uselesskey-core/tests/factory_text_seed.rs"
@@ -12165,14 +12125,6 @@ path = "crates/uselesskey/tests/facade_integration.rs"
 family = "unwrap"
 selector_kind = "method_call"
 selector_callee = "unwrap"
-snippet = "let fx = Factory::deterministic_from_env(var_name).unwrap();"
-count = 1
-
-[[entry]]
-path = "crates/uselesskey/tests/facade_integration.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
 snippet = 'let ktys: Vec<&str> = keys.iter().map(|k| k["   "].as_str().unwrap()).collect();'
 count = 1
 
@@ -12511,14 +12463,6 @@ selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = "let content = std::fs::read_to_string(tmp.path()).unwrap();"
 count = 2
-
-[[entry]]
-path = "crates/uselesskey/tests/integration_facade.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let fx = Factory::deterministic_from_env(var).unwrap();"
-count = 1
 
 [[entry]]
 path = "crates/uselesskey/tests/integration_facade.rs"
@@ -15215,14 +15159,6 @@ selector_kind = "method_call"
 selector_callee = "unwrap"
 snippet = "let _cwd_lock = CWD_LOCK.lock().unwrap();"
 count = 8
-
-[[entry]]
-path = "xtask/src/main.rs"
-family = "unwrap"
-selector_kind = "method_call"
-selector_callee = "unwrap"
-snippet = "let _lock = ENV_LOCK.lock().unwrap();"
-count = 3
 
 [[entry]]
 path = "xtask/src/main.rs"
