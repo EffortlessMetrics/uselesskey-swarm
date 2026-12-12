@@ -5,6 +5,11 @@
 //!
 //! Gated on `has_nasm` on Windows (aws-lc-rs requires NASM).
 
+#[cfg(all(
+    feature = "native",
+    any(not(windows), has_nasm),
+    any(feature = "rsa", feature = "ecdsa", feature = "ed25519")
+))]
 mod testutil;
 
 #[cfg(all(

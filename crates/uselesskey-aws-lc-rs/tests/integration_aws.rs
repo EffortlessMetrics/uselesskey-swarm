@@ -3,6 +3,11 @@
 //! Covers key conversion, signing/verification round-trips, error handling for
 //! invalid inputs, and all supported algorithms (RSA, ECDSA P-256/P-384, Ed25519).
 
+#[cfg(all(
+    feature = "native",
+    any(not(windows), has_nasm),
+    any(feature = "rsa", feature = "ecdsa", feature = "ed25519")
+))]
 mod testutil;
 
 #[cfg(all(
