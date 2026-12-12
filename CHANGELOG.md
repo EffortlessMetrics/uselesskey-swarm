@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated both lockfiles to remove the affected versions of `crypto-bigint`
   and `curve25519-dalek`. SSH and OpenPGP retain V1 RSA fixture generation.
   OpenPGP self-signatures now use the derived creation time directly.
+- Updated `rand` 0.9 and `rustix` in the workspace lockfile for
+  RUSTSEC-2026-0097 and RUSTSEC-2026-0486. The Hyper update removes
+  the unmaintained `pin-utils` dependency.
 - `uselesskey-ecdsa` now depends on the released `p256` 0.14, `p384` 0.14, and
   `elliptic-curve` 0.14 instead of the `0.14.0-rc.*` pre-releases. Generated
   P-256 and P-384 fixtures are byte-identical, so deterministic identity is

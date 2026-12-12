@@ -78,6 +78,24 @@ The crates.io release of `pgp` 0.22.1 still pulls both older dependency lines.
 The workspace therefore pins [rPGP commit 4113869](https://github.com/rpgp/rpgp/commit/4113869140cae807474ce8c1be5a0618c35aeaee).
 The first build needs access to GitHub or a populated Cargo cache.
 
+## Check the lockfiles
+
+The workspace lockfile also updates `rand` 0.9 to 0.9.5 and `rustix` to
+1.1.6 for [RUSTSEC-2026-0097](https://rustsec.org/advisories/RUSTSEC-2026-0097.html)
+and [RUSTSEC-2026-0486](https://rustsec.org/advisories/RUSTSEC-2026-0486.html).
+Updating Hyper removes its dependency on the unmaintained `pin-utils`.
+
+For an independent check of all locked packages, including optional ones,
+run `cargo audit --file Cargo.lock` and `cargo audit --file fuzz/Cargo.lock`.
+These commands do not apply the repository's `deny.toml` policy. Both report
+[RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071.html)
+for the RSA 0.9.10 compatibility dependency described above. The workspace
+also reports [RUSTSEC-2026-0542](https://rustsec.org/advisories/RUSTSEC-2026-0542.html)
+for `humantime`, a dependency of the Cucumber test runner. Cucumber 0.23
+requires it, and the advisory lists no patched version.
+
+## Check packaged crates
+
 Run `cargo xtask publish-preflight` to package the workspace together.
 Cargo stages the sibling crates locally, so their updated features resolve
 against each other. This command uses `--no-verify` and does not build the
