@@ -85,14 +85,17 @@ The workspace lockfile also updates `rand` 0.9 to 0.9.5 and `rustix` to
 and [RUSTSEC-2026-0486](https://rustsec.org/advisories/RUSTSEC-2026-0486.html).
 Updating Hyper removes its dependency on the unmaintained `pin-utils`.
 
+The private BDD runner pins [Cucumber commit f70b802](https://github.com/cucumber-rs/cucumber/commit/f70b802e61c3fc4eb438f618da6fd22a0a19411e)
+to remove `humantime` ([RUSTSEC-2026-0542](https://rustsec.org/advisories/RUSTSEC-2026-0542.html)).
+The published crates do not depend on Cucumber. Switch the runner back to
+a registry release once it includes the duration parser change. Run
+`cargo xtask bdd` and check both lockfiles after the switch.
+
 For an independent check of all locked packages, including optional ones,
 run `cargo audit --file Cargo.lock` and `cargo audit --file fuzz/Cargo.lock`.
 These commands do not apply the repository's `deny.toml` policy. Both report
 [RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071.html)
-for the RSA 0.9.10 compatibility dependency described above. The workspace
-also reports [RUSTSEC-2026-0542](https://rustsec.org/advisories/RUSTSEC-2026-0542.html)
-for `humantime`, a dependency of the Cucumber test runner. Cucumber 0.23
-requires it, and the advisory lists no patched version.
+for the RSA 0.9.10 compatibility dependency described above.
 
 ## Check packaged crates
 
@@ -103,7 +106,7 @@ resulting archives or publish anything. To also build each archive, run
 `cargo xtask publish-check`. Both commands accept `--allow-dirty` to check
 uncommitted changes locally. Neither command uploads packages.
 
-**Before publishing**, replace the Git pin with a registry release containing
+**Before publishing**, replace the rPGP Git pin with a registry release containing
 the RustCrypto migration. Cargo strips the Git source from packaged manifests,
 so a successful package build can still use the old dependencies. Recheck the
 packaged dependency tree and downstream consumers as well as the source build.
