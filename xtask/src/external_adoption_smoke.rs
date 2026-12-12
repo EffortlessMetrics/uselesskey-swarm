@@ -1,3 +1,5 @@
+mod dependencies;
+
 use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
@@ -523,8 +525,8 @@ fn run_external_example(
     let project_dir = work_dir.join(example.name);
     copy_example_project(&source_dir, &project_dir)
         .with_context(|| format!("failed to copy {}", source_dir.display()))?;
-    patch_example_dependencies(root, &project_dir, source)
-        .with_context(|| format!("failed to patch {}", project_dir.display()))?;
+    dependencies::prepare(&project_dir, &source.facade_dep)
+        .with_context(|| format!("failed to prepare {}", project_dir.display()))?;
 
     let project_artifact = relative_artifact_from_path(&project_dir);
     let inherited_target_dir = std::env::var_os("CARGO_TARGET_DIR");
@@ -1322,208 +1324,6 @@ fn copy_dir_recursive(source: &Path, destination: &Path) -> Result<()> {
     Ok(())
 }
 
-fn patch_example_dependencies(
-    workspace_root: &Path,
-    project_dir: &Path,
-    source: &SmokeSource,
-) -> Result<()> {
-    let manifest_path = project_dir.join("Cargo.toml");
-    let mut manifest = fs::read_to_string(&manifest_path)
-        .with_context(|| format!("failed to read {}", manifest_path.display()))?;
-
-    match &source.facade_dep {
-        FacadeDependency::Path(path) => {
-            manifest = patch_dependency_path(&manifest, "uselesskey", path);
-            let Some(crates_dir) = path.parent() else {
-                bail!("failed to find crates dir from {}", path.display());
-            };
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-rustls",
-                &crates_dir.join("uselesskey-rustls"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-core",
-                &crates_dir.join("uselesskey-core"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-webauthn",
-                &crates_dir.join("uselesskey-webauthn"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-pkcs11-mock",
-                &crates_dir.join("uselesskey-pkcs11-mock"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-ssh",
-                &crates_dir.join("uselesskey-ssh"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-pgp",
-                &crates_dir.join("uselesskey-pgp"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-hmac",
-                &crates_dir.join("uselesskey-hmac"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-entropy",
-                &crates_dir.join("uselesskey-entropy"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-ed25519",
-                &crates_dir.join("uselesskey-ed25519"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-ecdsa",
-                &crates_dir.join("uselesskey-ecdsa"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-rsa",
-                &crates_dir.join("uselesskey-rsa"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-jsonwebtoken",
-                &crates_dir.join("uselesskey-jsonwebtoken"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-test-server",
-                &crates_dir.join("uselesskey-test-server"),
-            );
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-test-support",
-                &crates_dir.join("uselesskey-test-support"),
-            );
-        }
-        FacadeDependency::Version(version) => {
-            manifest = patch_dependency_version(&manifest, "uselesskey", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-rustls", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-core", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-webauthn", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-pkcs11-mock", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-ssh", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-pgp", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-hmac", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-entropy", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-ed25519", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-ecdsa", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-rsa", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-jsonwebtoken", version);
-            manifest = patch_dependency_version(&manifest, "uselesskey-test-server", version);
-            manifest = patch_dependency_path(
-                &manifest,
-                "uselesskey-test-support",
-                &workspace_root.join("crates/uselesskey-test-support"),
-            );
-        }
-    }
-
-    fs::write(&manifest_path, manifest)
-        .with_context(|| format!("failed to write {}", manifest_path.display()))
-}
-
-fn patch_dependency_path(manifest: &str, crate_name: &str, path: &Path) -> String {
-    replace_dependency_line(manifest, crate_name, |line| {
-        let Some((_, rhs)) = line.split_once('=') else {
-            return line.to_string();
-        };
-        let rhs = rhs.trim();
-        let path_part = format!("path = \"{}\"", toml_escape(&path.display().to_string()));
-        if rhs.starts_with('"') {
-            return format!("{crate_name} = {{ {path_part} }}");
-        }
-        if !(rhs.starts_with('{') && rhs.ends_with('}')) {
-            return line.to_string();
-        }
-
-        let inner = rhs.trim_start_matches('{').trim_end_matches('}').trim();
-        let mut parts = vec![path_part];
-        parts.extend(
-            inner
-                .split(',')
-                .map(str::trim)
-                .filter(|part| {
-                    !part.is_empty() && !part.starts_with("version") && !part.starts_with("path")
-                })
-                .map(ToString::to_string),
-        );
-
-        format!("{crate_name} = {{ {} }}", parts.join(", "))
-    })
-}
-
-fn patch_dependency_version(manifest: &str, crate_name: &str, version: &str) -> String {
-    replace_dependency_line(manifest, crate_name, |line| {
-        let Some((_, rhs)) = line.split_once('=') else {
-            return line.to_string();
-        };
-        let rhs = rhs.trim();
-        if rhs.starts_with('"') {
-            return format!("{crate_name} = \"{}\"", toml_escape(version));
-        }
-        if !(rhs.starts_with('{') && rhs.ends_with('}')) {
-            return line.to_string();
-        }
-
-        let mut saw_version = false;
-        let mut parts: Vec<String> = rhs
-            .trim_start_matches('{')
-            .trim_end_matches('}')
-            .trim()
-            .split(',')
-            .map(str::trim)
-            .filter(|part| !part.is_empty())
-            .map(|part| {
-                if part.starts_with("version") {
-                    saw_version = true;
-                    format!("version = \"{}\"", toml_escape(version))
-                } else {
-                    part.to_string()
-                }
-            })
-            .collect();
-        if !saw_version {
-            parts.insert(0, format!("version = \"{}\"", toml_escape(version)));
-        }
-
-        format!("{crate_name} = {{ {} }}", parts.join(", "))
-    })
-}
-
-fn replace_dependency_line(
-    manifest: &str,
-    crate_name: &str,
-    replace: impl Fn(&str) -> String,
-) -> String {
-    let prefix = format!("{crate_name} =");
-    let mut output = manifest
-        .lines()
-        .map(|line| {
-            if line.trim_start().starts_with(&prefix) {
-                replace(line)
-            } else {
-                line.to_string()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    output.push('\n');
-    output
-}
-
 fn verify_bundle_shape(bundle_dir: &Path, expected_profile: &str) -> Result<()> {
     let manifest_path = bundle_dir.join("manifest.json");
     let manifest: Value = read_json(&manifest_path)?;
@@ -2218,10 +2018,6 @@ fn relative_artifact_from_path(path: &Path) -> String {
         return stripped.to_string_lossy().replace('\\', "/");
     }
     path.to_string_lossy().replace('\\', "/")
-}
-
-fn toml_escape(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 #[cfg(test)]
@@ -3192,164 +2988,6 @@ mod tests {
     }
 
     #[test]
-    fn external_adoption_dependency_patch_switches_versions_to_paths() {
-        let manifest = r#"[dependencies]
-uselesskey = { version = "0.9.1", default-features = false, features = ["rsa"] }
-uselesskey-rustls = { version = "0.9.1", features = ["tls-config", "rustls-ring"] }
-uselesskey-core = "0.9.1"
-uselesskey-webauthn = "0.9.1"
-uselesskey-pkcs11-mock = "0.9.1"
-uselesskey-ssh = "0.9.1"
-uselesskey-pgp = "0.9.1"
-uselesskey-hmac = "0.9.1"
-uselesskey-entropy = "0.9.1"
-uselesskey-ed25519 = "0.9.1"
-uselesskey-ecdsa = "0.9.1"
-uselesskey-rsa = "0.9.1"
-uselesskey-jsonwebtoken = { version = "0.9.1", features = ["rsa", "hmac"] }
-uselesskey-test-server = "0.9.1"
-uselesskey-test-support = { path = "../../../crates/uselesskey-test-support" }
-"#;
-
-        let crates_dir = Path::new(r#"C:\Code\Rust\uselesskey\crates"#);
-        let mut patched = manifest.to_string();
-        for crate_name in [
-            "uselesskey",
-            "uselesskey-rustls",
-            "uselesskey-core",
-            "uselesskey-webauthn",
-            "uselesskey-pkcs11-mock",
-            "uselesskey-ssh",
-            "uselesskey-pgp",
-            "uselesskey-hmac",
-            "uselesskey-entropy",
-            "uselesskey-ed25519",
-            "uselesskey-ecdsa",
-            "uselesskey-rsa",
-            "uselesskey-jsonwebtoken",
-            "uselesskey-test-server",
-            "uselesskey-test-support",
-        ] {
-            patched = patch_dependency_path(&patched, crate_name, &crates_dir.join(crate_name));
-        }
-
-        let expected_path =
-            |crate_name: &str| toml_escape(&crates_dir.join(crate_name).display().to_string());
-        assert!(patched.contains(&format!(
-            r#"uselesskey = {{ path = "{}", default-features = false, features = ["rsa"] }}"#,
-            expected_path("uselesskey")
-        )));
-        assert!(patched.contains(&format!(
-            r#"uselesskey-rustls = {{ path = "{}", features = ["tls-config", "rustls-ring"] }}"#,
-            expected_path("uselesskey-rustls")
-        )));
-        for crate_name in [
-            "uselesskey-core",
-            "uselesskey-webauthn",
-            "uselesskey-pkcs11-mock",
-            "uselesskey-ssh",
-            "uselesskey-pgp",
-            "uselesskey-hmac",
-            "uselesskey-entropy",
-            "uselesskey-ed25519",
-            "uselesskey-ecdsa",
-            "uselesskey-rsa",
-            "uselesskey-test-server",
-            "uselesskey-test-support",
-        ] {
-            assert!(patched.contains(&format!(
-                r#"{crate_name} = {{ path = "{}" }}"#,
-                expected_path(crate_name)
-            )));
-        }
-        assert!(patched.contains(&format!(
-            r#"uselesskey-jsonwebtoken = {{ path = "{}", features = ["rsa", "hmac"] }}"#,
-            expected_path("uselesskey-jsonwebtoken")
-        )));
-        assert!(!patched.contains("version = \"0.9.1\""));
-    }
-
-    #[test]
-    fn external_adoption_path_mode_rewrites_workspace_test_support() -> Result<()> {
-        let root = tempfile::tempdir()?;
-        fs::write(
-            root.path().join("Cargo.toml"),
-            r#"[dependencies]
-uselesskey-test-support = { path = "../../../crates/uselesskey-test-support" }
-"#,
-        )?;
-        let workspace_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .context("xtask manifest should be inside the workspace")?
-            .to_path_buf();
-        let source = SmokeSource {
-            mode: SmokeMode::Path,
-            label: workspace_root.display().to_string(),
-            facade_dep: FacadeDependency::Path(workspace_root.join("crates/uselesskey")),
-            cli_source: CliSource::LocalPath(workspace_root.join("crates/uselesskey-cli")),
-        };
-
-        patch_example_dependencies(root.path(), root.path(), &source)?;
-
-        let patched = fs::read_to_string(root.path().join("Cargo.toml"))?;
-        let expected_path = toml_escape(
-            &workspace_root
-                .join("crates")
-                .join("uselesskey-test-support")
-                .display()
-                .to_string(),
-        );
-        let expected_line = format!(
-            "uselesskey-test-support = {{ path = \"{}\" }}",
-            expected_path
-        );
-        assert!(
-            patched.contains(&expected_line),
-            "expected line {expected_line:?}, patched manifest was:\n{patched:?}"
-        );
-        assert!(!patched.contains("../../../crates/uselesskey-test-support"));
-        Ok(())
-    }
-
-    #[test]
-    fn external_adoption_version_mode_rewrites_workspace_test_support() -> Result<()> {
-        let root = tempfile::tempdir()?;
-        let project_dir = root.path().join("project");
-        fs::create_dir_all(root.path().join("crates/uselesskey-test-support"))?;
-        fs::create_dir_all(&project_dir)?;
-        fs::write(
-            project_dir.join("Cargo.toml"),
-            r#"[dependencies]
-uselesskey = { version = "0.9.1", default-features = false }
-uselesskey-test-support = { path = "../../../crates/uselesskey-test-support" }
-"#,
-        )?;
-        let source = SmokeSource {
-            mode: SmokeMode::Version,
-            label: "0.9.1".to_string(),
-            facade_dep: FacadeDependency::Version("0.9.1".to_string()),
-            cli_source: CliSource::Version("0.9.1".to_string()),
-        };
-
-        patch_example_dependencies(root.path(), &project_dir, &source)?;
-
-        let patched = fs::read_to_string(project_dir.join("Cargo.toml"))?;
-        let expected_path = toml_escape(
-            &root
-                .path()
-                .join("crates/uselesskey-test-support")
-                .display()
-                .to_string(),
-        );
-        assert!(patched.contains(&format!(
-            "uselesskey-test-support = {{ path = \"{expected_path}\" }}"
-        )));
-        assert!(patched.contains("uselesskey = { version = \"0.9.1\", default-features = false }"));
-        assert!(!patched.contains("../../../crates/uselesskey-test-support"));
-        Ok(())
-    }
-
-    #[test]
     fn external_adoption_rejects_non_target_output() -> Result<()> {
         let root = std::env::temp_dir().join("uselesskey-external-adoption-test");
         let outside = root
@@ -3371,14 +3009,6 @@ uselesskey-test-support = { path = "../../../crates/uselesskey-test-support" }
 
         ensure_target_child(&root, &root.join("target/external-adoption-smoke"))?;
         Ok(())
-    }
-
-    #[test]
-    fn external_adoption_toml_escape_handles_windows_paths() {
-        assert_eq!(
-            toml_escape(r#"C:\Code\Rust\uselesskey\crates\uselesskey"#),
-            r#"C:\\Code\\Rust\\uselesskey\\crates\\uselesskey"#
-        );
     }
 
     #[test]
