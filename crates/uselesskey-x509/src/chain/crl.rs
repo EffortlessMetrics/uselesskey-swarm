@@ -8,7 +8,7 @@ use rcgen::{
 use time::Duration as TimeDuration;
 use time::OffsetDateTime;
 
-use super::ChainError;
+use super::X509ChainError;
 use crate::srp::derive::deterministic_serial_number_with_rng;
 
 pub(super) struct CrlOutput {
@@ -23,7 +23,7 @@ pub(super) fn maybe_revoked_leaf_crl(
     issuer_params: &CertificateParams,
     issuer_key_pair: &KeyPair,
     rng: &mut impl RngCore,
-) -> Result<CrlOutput, ChainError> {
+) -> Result<CrlOutput, X509ChainError> {
     if variant != "revoked_leaf" {
         return Ok(CrlOutput {
             der: None,
@@ -48,13 +48,12 @@ pub(super) fn maybe_revoked_leaf_crl(
     };
 
     let issuer = Issuer::from_params(issuer_params, issuer_key_pair);
-    let crl = crl_params.signed_by(&issuer).map_err(|err| match err {
-        rcgen::Error::IssuerNotCrlSigner => ChainError::IssuerNotCrlSigner,
-        _ => ChainError::RevocationList,
-    })?;
+    let crl = crl_params
+        .signed_by(&issuer)
+        .map_err(|_| X509ChainError::RevocationList)?;
 
     Ok(CrlOutput {
         der: Some(Arc::from(crl.der().as_ref())),
-        pem: Some(crl.pem().map_err(|_| ChainError::RevocationList)?),
+        pem: Some(crl.pem().map_err(|_| X509ChainError::RevocationList)?),
     })
 }

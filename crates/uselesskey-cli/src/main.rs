@@ -3712,8 +3712,7 @@ fn generate_bundle_entry_artifact(
 }
 
 fn tls_valid_chain(fx: &Factory, label: &str) -> Result<X509Chain> {
-    X509Chain::try_new(fx, label, ChainSpec::new(TLS_EXPECTED_HOSTNAME))
-        .context("could not build TLS bundle chain")
+    Ok(fx.try_x509_chain(label, ChainSpec::new(TLS_EXPECTED_HOSTNAME))?)
 }
 
 fn render_tls_evidence_markdown() -> String {

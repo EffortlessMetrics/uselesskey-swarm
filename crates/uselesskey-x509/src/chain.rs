@@ -11,50 +11,24 @@ use uselesskey_core::{Error, Factory};
 
 use crate::srp::spec::ChainSpec;
 
-mod compat;
 mod crl;
+mod error;
 mod material;
 mod params;
+
+pub use error::X509ChainError;
 
 /// Cache domain for X.509 certificate chain fixtures.
 ///
 /// Keep this stable: changing it changes deterministic outputs.
 pub const DOMAIN_X509_CHAIN: &str = "uselesskey:x509:chain";
 
-/// Chain construction failed. Errors contain no fixture labels or key material.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum ChainError {
-    /// The signing backend does not support this RSA modulus size.
-    InvalidRsaBits(usize),
-    /// A certificate date is outside the supported range.
-    InvalidValidity,
-    /// The signing backend rejected a generated PKCS#8 key.
-    KeyParse(&'static str),
-    /// A certificate could not be signed.
-    CertificateSigning(&'static str),
-    /// The intermediate certificate does not permit CRL signing.
-    IssuerNotCrlSigner,
-    /// The revocation list could not be signed or encoded.
-    RevocationList,
-}
-
-impl fmt::Display for ChainError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidRsaBits(bits) => write!(f, "unsupported RSA modulus size of {bits} bits"),
-            Self::InvalidValidity => f.write_str("certificate validity is out of range"),
-            Self::KeyParse(role) => write!(f, "failed to parse {role} signing key"),
-            Self::CertificateSigning(role) => write!(f, "failed to sign {role} certificate"),
-            Self::IssuerNotCrlSigner => f.write_str("intermediate issuer cannot sign CRLs"),
-            Self::RevocationList => f.write_str("failed to generate certificate revocation list"),
-        }
-    }
-}
-
-impl std::error::Error for ChainError {}
-
 /// A three-level X.509 certificate chain (root CA → intermediate CA → leaf).
+///
+/// Prefer [`crate::X509FactoryExt::try_x509_chain`] to handle generation errors.
+/// For compatibility, chains built with [`crate::X509FactoryExt::x509_chain`]
+/// expose empty byte/string outputs on failure. Check [`Self::generation_error`]
+/// before using those outputs. Writers return an error for unavailable material.
 #[derive(Clone)]
 pub struct X509Chain {
     factory: Factory,
@@ -63,7 +37,9 @@ pub struct X509Chain {
     inner: Arc<ChainInner>,
 }
 
+#[derive(Default)]
 struct ChainInner {
+    error: Option<X509ChainError>,
     root_cert_der: Arc<[u8]>,
     root_cert_pem: String,
     root_key_pkcs8_der: Arc<[u8]>,
@@ -93,45 +69,49 @@ impl fmt::Debug for X509Chain {
 }
 
 impl X509Chain {
+    /// The generation failure, if any. An intentional negative certificate
+    /// (such as an expired leaf) is a successfully generated fixture.
+    pub fn generation_error(&self) -> Option<X509ChainError> {
+        self.inner.error
+    }
+
+    pub(crate) fn into_result(self) -> Result<Self, X509ChainError> {
+        match self.generation_error() {
+            Some(error) => Err(error),
+            None => Ok(self),
+        }
+    }
+
+    fn ensure_available(&self) -> Result<(), Error> {
+        if let Some(error) = self.generation_error() {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, error).into());
+        }
+        Ok(())
+    }
+
     pub(crate) fn new(factory: Factory, label: &str, spec: ChainSpec) -> Self {
-        Self::require_chain(Self::try_new(&factory, label, spec))
-    }
-
-    /// Build a chain using the same identity and cache as
-    /// [`x509_chain`](crate::X509FactoryExt::x509_chain).
-    ///
-    /// Returns a [`ChainError`] for unsupported parameters or signing failures.
-    /// A failed build leaves no partial chain in the cache.
-    ///
-    /// ```
-    /// use uselesskey_core::Factory;
-    /// use uselesskey_x509::{ChainSpec, X509Chain};
-    /// let fx = Factory::deterministic_from_str("chain test");
-    /// let chain = X509Chain::try_new(&fx, "svc", ChainSpec::new("svc.example.test"))?;
-    /// assert!(!chain.leaf_cert_der().is_empty());
-    /// # Ok::<(), uselesskey_x509::ChainError>(())
-    /// ```
-    pub fn try_new(
-        factory: &Factory,
-        label: impl AsRef<str>,
-        spec: ChainSpec,
-    ) -> Result<Self, ChainError> {
-        Self::try_with_variant(factory, label.as_ref(), spec, "good")
-    }
-
-    pub(crate) fn try_with_variant(
-        factory: &Factory,
-        label: &str,
-        spec: ChainSpec,
-        variant: &str,
-    ) -> Result<Self, ChainError> {
-        let inner = load_chain_inner(factory, label, &spec, variant)?;
-        Ok(Self {
-            factory: factory.clone(),
+        let inner = load_chain_inner(&factory, label, &spec, "good");
+        Self {
+            factory,
             label: label.to_string(),
             spec,
             inner,
-        })
+        }
+    }
+
+    pub(crate) fn with_variant(
+        factory: Factory,
+        label: &str,
+        spec: ChainSpec,
+        variant: &str,
+    ) -> Self {
+        let inner = load_chain_inner(&factory, label, &spec, variant);
+        Self {
+            factory,
+            label: label.to_string(),
+            spec,
+            inner,
+        }
     }
 
     // =========================================================================
@@ -346,6 +326,9 @@ impl X509Chain {
     /// assert!(pem.matches("BEGIN CERTIFICATE").count() >= 2);
     /// ```
     pub fn chain_pem(&self) -> String {
+        if self.generation_error().is_some() {
+            return String::new();
+        }
         format!(
             "{}\n{}",
             self.inner.leaf_cert_pem, self.inner.intermediate_cert_pem
@@ -366,6 +349,9 @@ impl X509Chain {
     /// assert!(pem.matches("BEGIN CERTIFICATE").count() >= 3);
     /// ```
     pub fn full_chain_pem(&self) -> String {
+        if self.generation_error().is_some() {
+            return String::new();
+        }
         format!(
             "{}\n{}\n{}",
             self.inner.leaf_cert_pem, self.inner.intermediate_cert_pem, self.inner.root_cert_pem
@@ -389,6 +375,7 @@ impl X509Chain {
     /// assert!(temp.path().exists());
     /// ```
     pub fn write_leaf_cert_pem(&self) -> Result<TempArtifact, Error> {
+        self.ensure_available()?;
         TempArtifact::new_string("uselesskey-", ".leaf.crt.pem", self.leaf_cert_pem())
     }
 
@@ -405,6 +392,7 @@ impl X509Chain {
     /// assert!(temp.path().exists());
     /// ```
     pub fn write_leaf_cert_der(&self) -> Result<TempArtifact, Error> {
+        self.ensure_available()?;
         TempArtifact::new_bytes("uselesskey-", ".leaf.crt.der", self.leaf_cert_der())
     }
 
@@ -421,6 +409,7 @@ impl X509Chain {
     /// assert!(temp.path().exists());
     /// ```
     pub fn write_leaf_private_key_pem(&self) -> Result<TempArtifact, Error> {
+        self.ensure_available()?;
         TempArtifact::new_string(
             "uselesskey-",
             ".leaf.key.pem",
@@ -441,6 +430,7 @@ impl X509Chain {
     /// assert!(temp.path().exists());
     /// ```
     pub fn write_chain_pem(&self) -> Result<TempArtifact, Error> {
+        self.ensure_available()?;
         TempArtifact::new_string("uselesskey-", ".chain.pem", &self.chain_pem())
     }
 
@@ -457,6 +447,7 @@ impl X509Chain {
     /// assert!(temp.path().exists());
     /// ```
     pub fn write_full_chain_pem(&self) -> Result<TempArtifact, Error> {
+        self.ensure_available()?;
         TempArtifact::new_string("uselesskey-", ".fullchain.pem", &self.full_chain_pem())
     }
 
@@ -473,6 +464,7 @@ impl X509Chain {
     /// assert!(temp.path().exists());
     /// ```
     pub fn write_root_cert_pem(&self) -> Result<TempArtifact, Error> {
+        self.ensure_available()?;
         TempArtifact::new_string("uselesskey-", ".root.crt.pem", self.root_cert_pem())
     }
 
@@ -514,7 +506,10 @@ impl X509Chain {
         self.inner.crl_pem.as_deref()
     }
 
-    /// Write the CRL PEM to a tempfile. Returns `None` if no CRL is present.
+    /// Write the CRL PEM to a tempfile.
+    ///
+    /// Returns `None` for a successfully generated chain without a CRL.
+    /// Generation and write failures return `Some(Err(_))`.
     ///
     /// # Examples
     ///
@@ -526,13 +521,19 @@ impl X509Chain {
     /// assert!(chain.write_crl_pem().is_none());
     /// ```
     pub fn write_crl_pem(&self) -> Option<Result<TempArtifact, Error>> {
+        if let Err(err) = self.ensure_available() {
+            return Some(Err(err));
+        }
         self.inner
             .crl_pem
             .as_deref()
             .map(|pem| TempArtifact::new_string("uselesskey-", ".crl.pem", pem))
     }
 
-    /// Write the CRL DER to a tempfile. Returns `None` if no CRL is present.
+    /// Write the CRL DER to a tempfile.
+    ///
+    /// Returns `None` for a successfully generated chain without a CRL.
+    /// Generation and write failures return `Some(Err(_))`.
     ///
     /// # Examples
     ///
@@ -544,6 +545,9 @@ impl X509Chain {
     /// assert!(chain.write_crl_der().is_none());
     /// ```
     pub fn write_crl_der(&self) -> Option<Result<TempArtifact, Error>> {
+        if let Err(err) = self.ensure_available() {
+            return Some(Err(err));
+        }
         self.inner
             .crl_der
             .as_deref()
@@ -595,65 +599,92 @@ fn load_chain_inner(
     label: &str,
     spec: &ChainSpec,
     variant: &str,
-) -> Result<Arc<ChainInner>, ChainError> {
-    // Validate before narrowing the modulus size in the stable cache identity.
-    // ring supports 2048–4096 bit private RSA keys with 512-bit prime increments.
-    if !(2048..=4096).contains(&spec.rsa_bits) || !spec.rsa_bits.is_multiple_of(1024) {
-        return Err(ChainError::InvalidRsaBits(spec.rsa_bits));
+) -> Arc<ChainInner> {
+    // Validate before narrowing the RSA size to the u32 in the stable cache
+    // key. A huge usize must never alias or evict a valid chain.
+    // The signing backend also requires two equal-width prime factors,
+    // each a multiple of 512 bits. Reject unsupported widths before keygen.
+    if !matches!(spec.rsa_bits, 2048 | 3072 | 4096) {
+        return Arc::new(ChainInner::unavailable(X509ChainError::RsaBits));
     }
     let spec_bytes = spec.stable_bytes();
-
-    factory.get_or_try_init(DOMAIN_X509_CHAIN, label, &spec_bytes, variant, |seed| {
-        let mut rng = ChaCha20Rng::from_seed(*seed.bytes());
-        let base_time = params::deterministic_base_time(label, spec);
-        let root_params = params::root_ca_params(spec, base_time, &mut rng)?;
-        let intermediate_params = params::intermediate_ca_params(spec, base_time, &mut rng)?;
-        let leaf = params::leaf_params(spec, base_time, &mut rng)?;
-        let keys = material::generate(factory, label, spec.rsa_bits)?;
-
-        let root_cert = root_params
-            .self_signed(&keys.root_kp)
-            .map_err(|_| ChainError::CertificateSigning("root"))?;
-
-        let root_issuer = Issuer::from_params(&root_params, &keys.root_kp);
-        let intermediate_cert = intermediate_params
-            .signed_by(&keys.intermediate_kp, &root_issuer)
-            .map_err(|_| ChainError::CertificateSigning("intermediate"))?;
-
-        let intermediate_issuer = Issuer::from_params(&intermediate_params, &keys.intermediate_kp);
-        let leaf_cert = leaf
-            .params
-            .signed_by(&keys.leaf_kp, &intermediate_issuer)
-            .map_err(|_| ChainError::CertificateSigning("leaf"))?;
-
-        let crl = crl::maybe_revoked_leaf_crl(
-            variant,
-            base_time,
-            leaf.serial_number,
-            &intermediate_params,
-            &keys.intermediate_kp,
-            &mut rng,
-        )?;
-
-        Ok(ChainInner {
-            root_cert_der: Arc::from(root_cert.der().as_ref()),
-            root_cert_pem: root_cert.pem(),
-            root_key_pkcs8_der: Arc::from(keys.root_rsa.private_key_pkcs8_der()),
-            root_key_pkcs8_pem: keys.root_rsa.private_key_pkcs8_pem().to_string(),
-
-            intermediate_cert_der: Arc::from(intermediate_cert.der().as_ref()),
-            intermediate_cert_pem: intermediate_cert.pem(),
-            intermediate_key_pkcs8_der: Arc::from(keys.intermediate_rsa.private_key_pkcs8_der()),
-            intermediate_key_pkcs8_pem: keys.intermediate_rsa.private_key_pkcs8_pem().to_string(),
-
-            leaf_cert_der: Arc::from(leaf_cert.der().as_ref()),
-            leaf_cert_pem: leaf_cert.pem(),
-            leaf_key_pkcs8_der: Arc::from(keys.leaf_rsa.private_key_pkcs8_der()),
-            leaf_key_pkcs8_pem: keys.leaf_rsa.private_key_pkcs8_pem().to_string(),
-
-            crl_der: crl.der,
-            crl_pem: crl.pem,
+    // Only completed chains belong in the cache. The compatibility API can
+    // still report an error without making it permanent for this identity.
+    factory
+        .get_or_try_init(DOMAIN_X509_CHAIN, label, &spec_bytes, variant, |seed| {
+            generate_chain(factory, label, spec, variant, *seed.bytes())
         })
+        .unwrap_or_else(|error| Arc::new(ChainInner::unavailable(error)))
+}
+
+impl ChainInner {
+    // Keep the existing accessor signatures without exposing a partially
+    // signed chain or orphaned private keys after an error.
+    fn unavailable(error: X509ChainError) -> Self {
+        Self {
+            error: Some(error),
+            ..Self::default()
+        }
+    }
+}
+
+fn generate_chain(
+    factory: &Factory,
+    label: &str,
+    spec: &ChainSpec,
+    variant: &str,
+    seed: [u8; 32],
+) -> Result<ChainInner, X509ChainError> {
+    let mut rng = ChaCha20Rng::from_seed(seed);
+    let base_time = params::deterministic_base_time(label, spec);
+
+    let root_params = params::root_ca_params(spec, base_time, &mut rng)?;
+    let intermediate_params = params::intermediate_ca_params(spec, base_time, &mut rng)?;
+    let leaf = params::leaf_params(spec, base_time, &mut rng)?;
+    let keys = material::generate(factory, label, spec.rsa_bits)?;
+    let root_cert = root_params
+        .self_signed(&keys.root_kp)
+        .map_err(|_| X509ChainError::RootCertificate)?;
+
+    let root_issuer = Issuer::from_params(&root_params, &keys.root_kp);
+    let intermediate_cert = intermediate_params
+        .signed_by(&keys.intermediate_kp, &root_issuer)
+        .map_err(|_| X509ChainError::IntermediateCertificate)?;
+
+    let intermediate_issuer = Issuer::from_params(&intermediate_params, &keys.intermediate_kp);
+    let leaf_cert = leaf
+        .params
+        .signed_by(&keys.leaf_kp, &intermediate_issuer)
+        .map_err(|_| X509ChainError::LeafCertificate)?;
+
+    let crl = crl::maybe_revoked_leaf_crl(
+        variant,
+        base_time,
+        leaf.serial_number,
+        &intermediate_params,
+        &keys.intermediate_kp,
+        &mut rng,
+    )?;
+
+    Ok(ChainInner {
+        error: None,
+        root_cert_der: Arc::from(root_cert.der().as_ref()),
+        root_cert_pem: root_cert.pem(),
+        root_key_pkcs8_der: Arc::from(keys.root_rsa.private_key_pkcs8_der()),
+        root_key_pkcs8_pem: keys.root_rsa.private_key_pkcs8_pem().to_string(),
+
+        intermediate_cert_der: Arc::from(intermediate_cert.der().as_ref()),
+        intermediate_cert_pem: intermediate_cert.pem(),
+        intermediate_key_pkcs8_der: Arc::from(keys.intermediate_rsa.private_key_pkcs8_der()),
+        intermediate_key_pkcs8_pem: keys.intermediate_rsa.private_key_pkcs8_pem().to_string(),
+
+        leaf_cert_der: Arc::from(leaf_cert.der().as_ref()),
+        leaf_cert_pem: leaf_cert.pem(),
+        leaf_key_pkcs8_der: Arc::from(keys.leaf_rsa.private_key_pkcs8_der()),
+        leaf_key_pkcs8_pem: keys.leaf_rsa.private_key_pkcs8_pem().to_string(),
+
+        crl_der: crl.der,
+        crl_pem: crl.pem,
     })
 }
 
@@ -662,62 +693,17 @@ mod tests {
     use super::*;
     use crate::cert::X509FactoryExt;
     use crate::testutil::fx;
-    use uselesskey_test_support::{TestResult, require_ok};
+    use uselesskey_core::Seed;
 
     #[test]
-    fn fallible_and_legacy_apis_share_cached_chains() -> Result<(), ChainError> {
-        let fx = Factory::random();
-        let spec = ChainSpec::new("cache.example.test");
-        let chain = X509Chain::try_new(&fx, "cache", spec.clone())?;
-        let cached = fx.x509_chain("cache", spec);
-        assert!(Arc::ptr_eq(&chain.inner, &cached.inner));
-        let revoked = chain.try_negative(crate::ChainNegative::RevokedLeaf)?;
-        assert!(revoked.crl_der().is_some());
-        assert!(Arc::ptr_eq(&revoked.inner, &cached.revoked_leaf().inner));
-        assert!(chain.crl_der().is_none());
-        Ok(())
-    }
-
-    #[test]
-    fn rejects_unsupported_sizes_and_out_of_range_dates() {
-        use crate::NotBeforeOffset::{DaysAgo, DaysFromNow};
-        let fx = fx();
-        let spec = ChainSpec::new("invalid.example.test");
-        for bits in [0, 1024, 2049, 8192, usize::MAX] {
-            let invalid = spec.clone().with_rsa_bits(bits);
-            assert_eq!(
-                X509Chain::try_new(&fx, "invalid", invalid).err(),
-                Some(ChainError::InvalidRsaBits(bits))
-            );
-        }
-        for invalid in [
-            spec.clone().with_root_validity_days(u32::MAX),
-            spec.clone().with_intermediate_validity_days(u32::MAX),
-            spec.clone().with_leaf_validity_days(u32::MAX),
-            spec.clone().with_intermediate_not_before(DaysAgo(u32::MAX)),
-            spec.with_leaf_not_before(DaysFromNow(u32::MAX)),
-        ] {
-            assert_eq!(
-                X509Chain::try_new(&fx, "invalid", invalid).err(),
-                Some(ChainError::InvalidValidity)
-            );
-        }
-    }
-
-    #[test]
-    fn crl_signing_failure_does_not_poison_the_valid_chain() -> Result<(), ChainError> {
-        let fx = fx();
-        let spec =
-            ChainSpec::new("crl.example.test").with_intermediate_key_usage(crate::KeyUsage::leaf());
-        let chain = X509Chain::try_new(&fx, "crl-test", spec.clone())?;
-        for _ in 0..2 {
-            let failed = chain.try_negative(crate::ChainNegative::RevokedLeaf);
-            assert_eq!(failed.err(), Some(ChainError::IssuerNotCrlSigner));
-        }
-        let cached = X509Chain::try_new(&fx, "crl-test", spec)?;
-        assert!(Arc::ptr_eq(&cached.inner, &chain.inner));
-        assert!(cached.crl_der().is_none());
-        Ok(())
+    fn unavailable_chain_is_not_cached() {
+        let factory = fx();
+        let spec = ChainSpec::new("test.example.com").with_leaf_validity_days(u32::MAX);
+        let first = factory.x509_chain("retry", spec.clone());
+        let second = factory.x509_chain("retry", spec);
+        assert_eq!(first.generation_error(), Some(X509ChainError::Validity));
+        assert_eq!(second.generation_error(), first.generation_error());
+        assert!(!Arc::ptr_eq(&first.inner, &second.inner));
     }
 
     #[test]
@@ -776,7 +762,8 @@ mod tests {
 
     #[test]
     fn test_chain_determinism() {
-        let factory = Factory::deterministic_from_str("test-seed");
+        let seed = Seed::from_env_value("test-seed").unwrap();
+        let factory = Factory::deterministic(seed);
         let spec = ChainSpec::new("test.example.com");
 
         let chain1 = X509Chain::new(factory.clone(), "test", spec.clone());
@@ -796,17 +783,15 @@ mod tests {
     }
 
     #[test]
-    fn test_good_chain_leaf_not_expired_within_five_years() -> TestResult<()> {
+    fn test_good_chain_leaf_not_expired_within_five_years() -> Result<(), Box<dyn std::error::Error>>
+    {
         use x509_parser::prelude::*;
 
         let factory = fx();
         let spec = ChainSpec::new("test.example.com");
         let chain = X509Chain::new(factory, "test", spec);
 
-        let (_, leaf) = require_ok(
-            X509Certificate::from_der(chain.leaf_cert_der()),
-            "parse leaf",
-        )?;
+        let (_, leaf) = X509Certificate::from_der(chain.leaf_cert_der())?;
         let not_before = leaf.validity().not_before.timestamp();
         let not_after = leaf.validity().not_after.timestamp();
         let validity_days = (not_after - not_before) / 86400;
@@ -816,7 +801,8 @@ mod tests {
 
     #[test]
     fn test_chain_isolation_from_self_signed() {
-        let factory = Factory::deterministic_from_str("test-seed");
+        let seed = Seed::from_env_value("test-seed").unwrap();
+        let factory = Factory::deterministic(seed);
 
         // Generate a self-signed cert first
         let self_signed_spec = crate::X509Spec::self_signed("test.example.com");
@@ -834,7 +820,7 @@ mod tests {
     }
 
     #[test]
-    fn test_chain_cert_parsing() -> TestResult<()> {
+    fn test_chain_cert_parsing() -> Result<(), Box<dyn std::error::Error>> {
         use x509_parser::prelude::*;
 
         let factory = fx();
@@ -842,24 +828,15 @@ mod tests {
         let chain = X509Chain::new(factory, "test", spec);
 
         // Parse root cert
-        let (_, root) = require_ok(
-            X509Certificate::from_der(chain.root_cert_der()),
-            "parse root",
-        )?;
+        let (_, root) = X509Certificate::from_der(chain.root_cert_der())?;
         assert!(root.is_ca());
 
         // Parse intermediate cert
-        let (_, int) = require_ok(
-            X509Certificate::from_der(chain.intermediate_cert_der()),
-            "parse intermediate",
-        )?;
+        let (_, int) = X509Certificate::from_der(chain.intermediate_cert_der())?;
         assert!(int.is_ca());
 
         // Parse leaf cert — verify it is NOT a CA
-        let (_, leaf) = require_ok(
-            X509Certificate::from_der(chain.leaf_cert_der()),
-            "parse leaf",
-        )?;
+        let (_, leaf) = X509Certificate::from_der(chain.leaf_cert_der())?;
         assert!(!leaf.is_ca());
 
         // Verify issuer/subject relationships
@@ -869,7 +846,7 @@ mod tests {
     }
 
     #[test]
-    fn test_chain_sans() -> TestResult<()> {
+    fn test_chain_sans() -> Result<(), Box<dyn std::error::Error>> {
         use x509_parser::prelude::*;
 
         let factory = fx();
@@ -879,10 +856,7 @@ mod tests {
         ]);
         let chain = X509Chain::new(factory, "test", spec);
 
-        let (_, leaf) = require_ok(
-            X509Certificate::from_der(chain.leaf_cert_der()),
-            "parse leaf",
-        )?;
+        let (_, leaf) = X509Certificate::from_der(chain.leaf_cert_der())?;
 
         // Check SANs exist
         let san_ext = leaf
@@ -912,47 +886,40 @@ mod tests {
     }
 
     #[test]
-    fn test_tempfile_outputs() -> TestResult<()> {
+    fn test_tempfile_outputs() {
         let factory = fx();
         let spec = ChainSpec::new("test.example.com");
         let chain = X509Chain::new(factory, "test", spec);
 
-        let leaf_cert = require_ok(chain.write_leaf_cert_pem(), "write chain fixture")?;
+        let leaf_cert = chain.write_leaf_cert_pem().unwrap();
         assert!(leaf_cert.path().exists());
 
-        let leaf_cert_der = require_ok(chain.write_leaf_cert_der(), "write chain fixture")?;
+        let leaf_cert_der = chain.write_leaf_cert_der().unwrap();
         assert!(leaf_cert_der.path().exists());
 
-        let leaf_key = require_ok(chain.write_leaf_private_key_pem(), "write chain fixture")?;
+        let leaf_key = chain.write_leaf_private_key_pem().unwrap();
         assert!(leaf_key.path().exists());
 
-        let chain_file = require_ok(chain.write_chain_pem(), "write chain fixture")?;
+        let chain_file = chain.write_chain_pem().unwrap();
         assert!(chain_file.path().exists());
 
-        let full_chain_file = require_ok(chain.write_full_chain_pem(), "write chain fixture")?;
+        let full_chain_file = chain.write_full_chain_pem().unwrap();
         assert!(full_chain_file.path().exists());
 
-        let root_cert = require_ok(chain.write_root_cert_pem(), "write chain fixture")?;
+        let root_cert = chain.write_root_cert_pem().unwrap();
         assert!(root_cert.path().exists());
-        Ok(())
     }
 
     #[test]
-    fn test_chain_cert_validity_periods() -> TestResult<()> {
+    fn test_chain_cert_validity_periods() -> Result<(), Box<dyn std::error::Error>> {
         use x509_parser::prelude::*;
 
         let factory = fx();
         let spec = ChainSpec::new("validity.example.com");
         let chain = X509Chain::new(factory, "validity", spec);
 
-        let (_, root) = require_ok(
-            X509Certificate::from_der(chain.root_cert_der()),
-            "parse root",
-        )?;
-        let (_, int) = require_ok(
-            X509Certificate::from_der(chain.intermediate_cert_der()),
-            "parse int",
-        )?;
+        let (_, root) = X509Certificate::from_der(chain.root_cert_der())?;
+        let (_, int) = X509Certificate::from_der(chain.intermediate_cert_der())?;
 
         let root_nb = root.validity().not_before.timestamp();
         let root_na = root.validity().not_after.timestamp();
@@ -970,10 +937,7 @@ mod tests {
         );
 
         // Parse leaf and check all not_before values are within a tight window
-        let (_, leaf) = require_ok(
-            X509Certificate::from_der(chain.leaf_cert_der()),
-            "parse leaf",
-        )?;
+        let (_, leaf) = X509Certificate::from_der(chain.leaf_cert_der())?;
         let leaf_nb = leaf.validity().not_before.timestamp();
 
         // All not_before values should be within 2 days (offsets default to 1 day)

@@ -9,7 +9,7 @@ use uselesskey_core::negative::CorruptPem;
 use uselesskey_core::sink::TempArtifact;
 use uselesskey_core::{Error, Factory};
 
-use crate::chain::X509Chain;
+use crate::chain::{X509Chain, X509ChainError};
 use crate::negative::{
     corrupt_cert_der_deterministic, corrupt_cert_pem, corrupt_cert_pem_deterministic,
     truncate_cert_der,
@@ -100,13 +100,11 @@ pub trait X509FactoryExt {
 
     /// Generate a three-level X.509 certificate chain (root CA → intermediate CA → leaf).
     ///
+    /// On failure, [`X509Chain::generation_error`] gives the cause and all
+    /// material is empty. Use [`Self::try_x509_chain`] to propagate failures.
+    ///
     /// The chain is cached by `(label, spec)` and will be reused on subsequent calls
     /// with the same parameters.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the specification or generated material cannot be signed.
-    /// Use [`X509Chain::try_new`] to handle construction errors.
     ///
     /// # Examples
     ///
@@ -118,6 +116,26 @@ pub trait X509FactoryExt {
     /// assert!(chain.leaf_cert_pem().contains("-----BEGIN CERTIFICATE-----"));
     /// ```
     fn x509_chain(&self, label: impl AsRef<str>, spec: ChainSpec) -> X509Chain;
+
+    /// Generate a complete chain or report which generation step failed.
+    ///
+    /// The signing backend accepts RSA key sizes of 2048, 3072, or 4096 bits.
+    /// Validity dates must fit the four-digit year range of X.509.
+    ///
+    /// ```
+    /// # use uselesskey_core::Factory;
+    /// # use uselesskey_x509::{ChainSpec, X509FactoryExt, X509ChainError};
+    /// let fx = Factory::deterministic_from_str("chain");
+    /// let spec = ChainSpec::new("service.example").with_rsa_bits(1024);
+    /// assert!(matches!(fx.try_x509_chain("svc", spec), Err(X509ChainError::RsaBits)));
+    /// ```
+    fn try_x509_chain(
+        &self,
+        label: impl AsRef<str>,
+        spec: ChainSpec,
+    ) -> Result<X509Chain, X509ChainError> {
+        self.x509_chain(label, spec).into_result()
+    }
 }
 
 impl X509FactoryExt for Factory {

@@ -56,19 +56,3 @@ mode = "no-new-debt"
 # line = 42
 # column = 17
 #
-[[allow]]
-id = "panic-x509-legacy-infallible-api"
-path = "crates/uselesskey-x509/src/chain/compat.rs"
-family = "expect"
-classification = "fixture"
-owner = "x509"
-explanation = "Existing x509_chain and negative methods return X509Chain directly. Reject invalid test fixtures at this single boundary until callers can migrate to try_new and try_negative. The CLI propagates errors."
-expires = "2027-06-10"
-
-[allow.selector]
-kind = "method_call"
-callee = "expect"
-
-[allow.last_seen]
-line = 8
-column = 15

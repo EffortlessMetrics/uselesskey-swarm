@@ -6,7 +6,7 @@ use rcgen::{
 use time::Duration as TimeDuration;
 use time::OffsetDateTime;
 
-use super::ChainError;
+use super::X509ChainError;
 use crate::srp::derive::{
     deterministic_base_time_from_parts, deterministic_serial_number_with_rng,
 };
@@ -31,7 +31,7 @@ pub(super) fn root_ca_params(
     spec: &ChainSpec,
     base_time: OffsetDateTime,
     rng: &mut impl RngCore,
-) -> Result<CertificateParams, ChainError> {
+) -> Result<CertificateParams, X509ChainError> {
     let mut params = CertificateParams::default();
     params
         .distinguished_name
@@ -42,8 +42,7 @@ pub(super) fn root_ca_params(
         KeyUsagePurpose::CrlSign,
         KeyUsagePurpose::DigitalSignature,
     ];
-    params.not_before = apply_not_before(base_time, None)?;
-    params.not_after = shift_days(params.not_before, i64::from(spec.root_validity_days))?;
+    set_validity(&mut params, base_time, None, spec.root_validity_days)?;
     params.serial_number = Some(next_serial_number(rng));
     Ok(params)
 }
@@ -52,7 +51,7 @@ pub(super) fn intermediate_ca_params(
     spec: &ChainSpec,
     base_time: OffsetDateTime,
     rng: &mut impl RngCore,
-) -> Result<CertificateParams, ChainError> {
+) -> Result<CertificateParams, X509ChainError> {
     let mut params = CertificateParams::default();
     params
         .distinguished_name
@@ -64,10 +63,11 @@ pub(super) fn intermediate_ca_params(
     };
     params.key_usages =
         key_usage_purposes(spec.intermediate_key_usage.unwrap_or_else(KeyUsage::ca));
-    params.not_before = apply_not_before(base_time, spec.intermediate_not_before)?;
-    params.not_after = shift_days(
-        params.not_before,
-        i64::from(spec.intermediate_validity_days),
+    set_validity(
+        &mut params,
+        base_time,
+        spec.intermediate_not_before,
+        spec.intermediate_validity_days,
     )?;
     params.serial_number = Some(next_serial_number(rng));
     Ok(params)
@@ -77,7 +77,7 @@ pub(super) fn leaf_params(
     spec: &ChainSpec,
     base_time: OffsetDateTime,
     rng: &mut impl RngCore,
-) -> Result<LeafParams, ChainError> {
+) -> Result<LeafParams, X509ChainError> {
     let mut params = CertificateParams::default();
     params
         .distinguished_name
@@ -92,8 +92,12 @@ pub(super) fn leaf_params(
         ExtendedKeyUsagePurpose::ClientAuth,
     ];
     add_sorted_dns_sans(&mut params, &spec.leaf_sans);
-    params.not_before = apply_not_before(base_time, spec.leaf_not_before)?;
-    params.not_after = shift_days(params.not_before, i64::from(spec.leaf_validity_days))?;
+    set_validity(
+        &mut params,
+        base_time,
+        spec.leaf_not_before,
+        spec.leaf_validity_days,
+    )?;
 
     let serial_number = next_serial_number(rng);
     params.serial_number = Some(serial_number.clone());
@@ -123,21 +127,28 @@ fn add_sorted_dns_sans(params: &mut CertificateParams, sans: &[String]) {
     }
 }
 
-fn apply_not_before(
-    base_time: OffsetDateTime,
+fn set_validity(
+    params: &mut CertificateParams,
+    base: OffsetDateTime,
     offset: Option<NotBeforeOffset>,
-) -> Result<OffsetDateTime, ChainError> {
-    let days = match offset.unwrap_or(NotBeforeOffset::DaysAgo(1)) {
-        NotBeforeOffset::DaysAgo(days) => -i64::from(days),
-        NotBeforeOffset::DaysFromNow(days) => i64::from(days),
-    };
-    shift_days(base_time, days)
-}
-
-fn shift_days(base: OffsetDateTime, days: i64) -> Result<OffsetDateTime, ChainError> {
-    base.checked_add(TimeDuration::days(days))
-        .filter(|date| (0..=9999).contains(&date.year()))
-        .ok_or(ChainError::InvalidValidity)
+    validity_days: u32,
+) -> Result<(), X509ChainError> {
+    // rcgen uses four-digit ASN.1 years. A date can fit in time's range
+    // while still being impossible to encode in a certificate.
+    let encodable = |date: &OffsetDateTime| (0..=9999).contains(&date.year());
+    let start = match offset.unwrap_or_default() {
+        NotBeforeOffset::DaysAgo(days) => base.checked_sub(TimeDuration::days(days.into())),
+        NotBeforeOffset::DaysFromNow(days) => base.checked_add(TimeDuration::days(days.into())),
+    }
+    .filter(encodable)
+    .ok_or(X509ChainError::Validity)?;
+    let end = start
+        .checked_add(TimeDuration::days(validity_days.into()))
+        .filter(encodable)
+        .ok_or(X509ChainError::Validity)?;
+    params.not_before = start;
+    params.not_after = end;
+    Ok(())
 }
 
 fn key_usage_purposes(key_usage: KeyUsage) -> Vec<KeyUsagePurpose> {
