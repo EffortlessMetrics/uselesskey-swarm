@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod bundle_output;
+
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
@@ -130,8 +132,8 @@ struct BundleArgs {
     /// Bundle profile to generate.
     #[arg(long, default_value = "scanner-safe")]
     profile: BundleProfile,
-    /// Output directory for the generated bundle [default: the profile's
-    /// `target/uselesskey-*` path].
+    /// New or empty directory [default: the profile's `target/uselesskey-*` path].
+    /// An identical bundle can be reused. Choose another directory for changed inputs.
     #[arg(long)]
     out: Option<PathBuf>,
     /// Explain the profile, generated files, audit path, and boundary without writing files.
@@ -680,11 +682,8 @@ fn run_bundle(args: BundleArgs) -> Result<()> {
         .out
         .clone()
         .unwrap_or_else(|| PathBuf::from(args.profile.output_dir_hint()));
-    fs::create_dir_all(&out_dir)
-        .with_context(|| format!("failed to create bundle directory {}", out_dir.display()))?;
-
     let fx = Factory::deterministic_from_str(&args.seed);
-    let mut files = Vec::new();
+    let mut output = Vec::new();
     let mut artifacts = Vec::new();
     for entry in bundle_entries(args.profile) {
         let bundle_format = entry.preferred_format(args.format, args.profile);
@@ -692,17 +691,15 @@ fn run_bundle(args: BundleArgs) -> Result<()> {
             generate_bundle_entry_artifact(&fx, entry, &args.label, bundle_format, args.profile)
                 .with_context(|| format!("failed to generate {}", entry.name()))?;
         let file_name = entry.file_name(bundle_format, &artifact);
-        let file = out_dir.join(&file_name);
-        write_artifact_to_path(&artifact, &file)?;
-        files.push(file_name.clone());
         artifacts.push(bundle_artifact_record(
             entry,
             bundle_format,
             &file_name,
             args.profile,
         ));
+        output.push((file_name, artifact_bytes(&artifact)?));
     }
-    let fixture_files = files.clone();
+    let fixture_files: Vec<_> = output.iter().map(|(name, _)| name.clone()).collect();
     let receipts = bundle_receipt_records(args.profile);
     for receipt in &receipts {
         let receipt_artifact = generate_bundle_receipt_artifact(
@@ -714,9 +711,7 @@ fn run_bundle(args: BundleArgs) -> Result<()> {
             &fixture_files,
             &artifacts,
         )?;
-        let file = out_dir.join(&receipt.path);
-        write_artifact_to_path(&receipt_artifact, &file)?;
-        files.push(receipt.path.clone());
+        output.push((receipt.path.clone(), artifact_bytes(&receipt_artifact)?));
     }
 
     let manifest = BundleManifest {
@@ -725,12 +720,15 @@ fn run_bundle(args: BundleArgs) -> Result<()> {
         seed: args.seed,
         label: args.label,
         format: args.format.manifest_name().to_string(),
-        files,
+        files: output.iter().map(|(name, _)| name.clone()).collect(),
         artifacts,
         receipts,
     };
-    let manifest_path = out_dir.join("manifest.json");
-    fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?)?;
+    output.push((
+        "manifest.json".into(),
+        serde_json::to_vec_pretty(&manifest)?,
+    ));
+    bundle_output::publish(&out_dir, &output)?;
 
     emit_artifact(
         &Artifact::Json(json!({"bundle_dir": out_dir, "manifest": manifest})),
@@ -1516,15 +1514,27 @@ fn collect_bundle_files(bundle_dir: &Path) -> Result<Vec<String>> {
             fs::read_dir(&dir).with_context(|| format!("failed to read {}", dir.display()))?
         {
             let entry = entry?;
+            // Check one native name at a time. Otherwise a literal backslash on
+            // Unix or a lossy UTF-8 conversion can alias a different artifact
+            // when the manifest paths are compared as a set.
+            if entry
+                .file_name()
+                .to_str()
+                .is_none_or(|name| name.contains('\\') || name.chars().any(char::is_control))
+            {
+                bail!("unexpected_artifact: bundle entry has a non-portable name");
+            }
             let path = entry.path();
-            let metadata = entry.metadata()?;
-            if metadata.is_dir() {
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
                 stack.push(path);
-            } else if metadata.is_file() {
+            } else if kind.is_file() {
                 let relative = path.strip_prefix(bundle_dir).with_context(|| {
                     format!("failed to make {} relative to bundle", path.display())
                 })?;
                 files.push(display_path(relative));
+            } else {
+                bail!("unexpected_artifact: bundle contains a link or special file");
             }
         }
     }

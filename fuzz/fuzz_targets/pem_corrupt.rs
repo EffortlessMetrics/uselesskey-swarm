@@ -2,7 +2,7 @@
 
 use libfuzzer_sys::fuzz_target;
 
-use uselesskey::negative::{corrupt_pem, CorruptPem};
+use uselesskey::negative::{CorruptPem, corrupt_pem};
 
 fuzz_target!(|data: &[u8]| {
     // Treat arbitrary bytes as UTF-8-ish and ensure we never panic.

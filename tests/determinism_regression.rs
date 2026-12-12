@@ -256,6 +256,54 @@ fn seed_stability_crypto_edge_key_fingerprints() {
 }
 
 #[test]
+fn seed_stability_ssh_and_pgp_wire_formats() {
+    let factory = fx();
+    let mut snapshot = std::collections::BTreeMap::new();
+
+    for (algorithm, spec) in [("ed25519", SshSpec::ed25519()), ("rsa", SshSpec::rsa())] {
+        let key = factory.ssh_key("issuer", spec);
+        snapshot.insert(
+            format!("ssh_{algorithm}_private"),
+            blake3_hex(key.private_key_openssh().as_bytes()),
+        );
+        snapshot.insert(
+            format!("ssh_{algorithm}_public"),
+            blake3_hex(key.authorized_key_line().as_bytes()),
+        );
+    }
+    let validity = SshValidity::new(1_700_000_000, 1_800_000_000);
+    let cert = factory.ssh_cert("issuer", SshCertSpec::user(["alice", "bob"], validity));
+    snapshot.insert(
+        "ssh_certificate".to_owned(),
+        blake3_hex(cert.certificate_openssh().as_bytes()),
+    );
+    snapshot.insert(
+        "ssh_certificate_private".to_owned(),
+        blake3_hex(cert.private_key_openssh().as_bytes()),
+    );
+
+    for spec in [PgpSpec::ed25519(), PgpSpec::rsa_2048(), PgpSpec::rsa_3072()] {
+        let key = factory.pgp("issuer", spec);
+        let algorithm = spec.kind_name();
+        for (field, bytes) in [
+            ("private", key.private_key_binary()),
+            ("private_armor", key.private_key_armored().as_bytes()),
+            ("public", key.public_key_binary()),
+            ("public_armor", key.public_key_armored().as_bytes()),
+            ("fingerprint", key.fingerprint().as_bytes()),
+        ] {
+            snapshot.insert(format!("pgp_{algorithm}_{field}"), blake3_hex(bytes));
+        }
+        snapshot.insert(
+            format!("pgp_{algorithm}_mismatch"),
+            blake3_hex(&key.mismatched_public_key_binary()),
+        );
+    }
+
+    insta::assert_yaml_snapshot!("ssh_and_pgp_wire_fingerprints", snapshot);
+}
+
+#[test]
 fn seed_stability_hmac_hs256() {
     let secret = fx().hmac("regression-hs256", HmacSpec::hs256());
     insta::assert_yaml_snapshot!(

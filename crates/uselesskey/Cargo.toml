@@ -77,6 +77,7 @@ pem = "3"
 x509-parser = "0.18"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+spdx = "0.13.7"
 jsonwebtoken = { workspace = true, features = ["rust_crypto"] }
 uselesskey-jsonwebtoken = { path = "../uselesskey-jsonwebtoken", version = "0.9.1", features = ["all"] }
 uselesskey-rustls = { path = "../uselesskey-rustls", version = "0.9.1", features = ["all", "tls-config", "rustls-ring"] }

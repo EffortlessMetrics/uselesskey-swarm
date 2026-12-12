@@ -71,12 +71,13 @@ fn webauthn_fixtures_exercise_registration_and_assertion_paths() -> TestResult {
         "registration flags missing",
     )?;
     check(
-        assertion.authenticator_data[..32] == assertion.rp_id_hash,
+        assertion.rp_id_hash == registration.rp_id_hash,
         "assertion RP hash mismatch",
     )?;
     check(
-        assertion.authenticator_data[32] & 0x01 == 0x01,
-        "assertion user presence flag missing",
+        assertion_counter(&assertion.authenticator_data, &registration.rp_id_hash)?
+            == assertion.sign_count,
+        "encoded assertion count changed",
     )?;
     check(
         assertion.sign_count == registration.sign_count.saturating_add(1),
@@ -118,16 +119,47 @@ fn webauthn_negative_inputs_are_stable_without_committed_payloads() -> TestResul
         "alice",
         WebAuthnSpec::packed("login.example.com", b"challenge"),
     );
+    check(
+        assertion_counter(&assertion.authenticator_data, &expected.rp_id_hash)?
+            == assertion.sign_count,
+        "valid assertion did not round trip",
+    )?;
+    check(
+        assertion_counter(&assertion.authenticator_data, &wrong_rp.rp_id_hash)
+            == Err("RP ID mismatch"),
+        "accepted a different RP",
+    )?;
     let mut tampered_authenticator_data = assertion.authenticator_data.clone();
     *tampered_authenticator_data
         .get_mut(32)
         .ok_or("missing authenticator flags")? ^= 0x40;
 
     check(
-        tampered_authenticator_data != assertion.authenticator_data,
-        "tampering left authenticator data unchanged",
+        assertion_counter(&tampered_authenticator_data, &expected.rp_id_hash)
+            == Err("unexpected assertion flags"),
+        "accepted tampered assertion flags",
     )?;
-    Ok(())
+    check(
+        assertion_counter(&assertion.authenticator_data[..36], &expected.rp_id_hash)
+            == Err("invalid assertion length"),
+        "accepted truncated assertion data",
+    )?;
+    check(client_data(b"{").is_err(), "accepted malformed client data")
+}
+
+// This example expects the fixture's 37-byte assertion without extensions.
+#[cfg(test)]
+fn assertion_counter(data: &[u8], expected_rp: &[u8; 32]) -> TestResult<u32> {
+    const USER_PRESENT: u8 = 0x01;
+    const ATTESTED_CREDENTIAL_DATA: u8 = 0x40;
+    let data: &[u8; 37] = data.try_into().map_err(|_| "invalid assertion length")?;
+    if &data[..32] != expected_rp {
+        return Err("RP ID mismatch");
+    }
+    if data[32] & (USER_PRESENT | ATTESTED_CREDENTIAL_DATA) != USER_PRESENT {
+        return Err("unexpected assertion flags");
+    }
+    Ok(u32::from_be_bytes([data[33], data[34], data[35], data[36]]))
 }
 
 #[cfg(test)]

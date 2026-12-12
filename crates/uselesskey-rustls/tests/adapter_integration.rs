@@ -6,11 +6,21 @@
 //! - X.509 certificate chain building for TLS handshakes
 //! - Deterministic mode produces consistent rustls keys
 
-use std::sync::{Arc, Once, OnceLock};
+#![cfg(any(
+    feature = "x509",
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519"
+))]
 
-use rustls::crypto::CryptoProvider;
+use std::sync::OnceLock;
+
+#[cfg(feature = "server-config")]
+mod testutil;
+#[cfg(any(feature = "rsa", feature = "ecdsa", feature = "ed25519"))]
 use rustls_pki_types::PrivateKeyDer;
 use uselesskey_core::{Factory, Seed};
+#[cfg(any(feature = "rsa", feature = "ecdsa", feature = "ed25519"))]
 use uselesskey_rustls::RustlsPrivateKeyExt;
 
 static FX: OnceLock<Factory> = OnceLock::new();
@@ -24,24 +34,12 @@ fn fx() -> Factory {
     .clone()
 }
 
-static INIT: Once = Once::new();
-
-fn install_provider() {
-    INIT.call_once(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
-}
-
-fn ring_provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
-}
-
-const MAX_HANDSHAKE_ITERATIONS: usize = 10;
-
+#[cfg(all(feature = "client-config", feature = "server-config"))]
 fn try_handshake(
     server: &mut rustls::ServerConnection,
     client: &mut rustls::ClientConnection,
 ) -> Result<(), rustls::Error> {
+    const MAX_HANDSHAKE_ITERATIONS: usize = 10;
     let mut buf = Vec::new();
     for _iteration in 0..MAX_HANDSHAKE_ITERATIONS {
         let mut progress = false;
@@ -242,8 +240,18 @@ mod ed25519_rustls {
 #[cfg(feature = "x509")]
 mod x509_tls_chain {
     use super::*;
-    use uselesskey_rustls::{RustlsChainExt, RustlsClientConfigExt, RustlsServerConfigExt};
-    use uselesskey_x509::{ChainSpec, X509FactoryExt, X509Spec};
+    #[cfg(all(feature = "client-config", feature = "server-config"))]
+    use std::sync::Arc;
+    #[cfg(feature = "server-config")]
+    use testutil::{install_provider, ring_provider};
+    use uselesskey_rustls::RustlsChainExt;
+    #[cfg(all(feature = "client-config", feature = "server-config"))]
+    use uselesskey_rustls::RustlsClientConfigExt;
+    #[cfg(feature = "server-config")]
+    use uselesskey_rustls::RustlsServerConfigExt;
+    #[cfg(feature = "server-config")]
+    use uselesskey_x509::X509Spec;
+    use uselesskey_x509::{ChainSpec, X509FactoryExt};
 
     #[test]
     fn chain_produces_leaf_plus_intermediate() {
@@ -263,6 +271,7 @@ mod x509_tls_chain {
         assert_ne!(certs[1].as_ref(), root.as_ref());
     }
 
+    #[cfg(all(feature = "client-config", feature = "server-config"))]
     #[test]
     fn tls_handshake_succeeds_with_chain() {
         install_provider();
@@ -283,6 +292,7 @@ mod x509_tls_chain {
         assert!(!server.is_handshaking());
     }
 
+    #[cfg(feature = "server-config")]
     #[test]
     fn self_signed_server_config_builds() {
         install_provider();
@@ -293,7 +303,6 @@ mod x509_tls_chain {
 
     #[test]
     fn deterministic_chains_produce_same_handshake() {
-        install_provider();
         let seed = Seed::from_env_value("rustls-chain-det").unwrap();
         let fx1 = Factory::deterministic(seed);
         let fx2 = Factory::deterministic(seed);
@@ -313,6 +322,7 @@ mod x509_tls_chain {
         );
     }
 
+    #[cfg(all(feature = "client-config", feature = "server-config"))]
     #[test]
     fn different_chains_fail_cross_verification() {
         install_provider();

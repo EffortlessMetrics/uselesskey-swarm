@@ -1,5 +1,12 @@
 //! Error path and boundary condition tests for uselesskey-jsonwebtoken.
 
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 mod testutil;
 
 use jsonwebtoken::{Algorithm, Header, Validation, decode, encode};

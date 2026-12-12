@@ -5,6 +5,12 @@
 //! Moved from the standalone `uselesskey-core-rustls-pki` crate in v0.8.0
 //! when the implementation was folded into `uselesskey-rustls`.
 
+#[cfg(any(
+    feature = "x509",
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519"
+))]
 use rustls_pki_types::PrivateKeyDer;
 
 // ---------------------------------------------------------------------------

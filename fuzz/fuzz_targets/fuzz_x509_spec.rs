@@ -92,6 +92,9 @@ fuzz_target!(|input: X509SpecInput| {
 
         let chain_bytes1 = chain.stable_bytes();
         let chain_bytes2 = chain.stable_bytes();
-        assert_eq!(chain_bytes1, chain_bytes2, "ChainSpec stable_bytes must be deterministic");
+        assert_eq!(
+            chain_bytes1, chain_bytes2,
+            "ChainSpec stable_bytes must be deterministic"
+        );
     }
 });

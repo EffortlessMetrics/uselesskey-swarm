@@ -208,8 +208,8 @@ mod identity_cross {
 
         // Get public key from rustcrypto
         let rc_vk = kp.p256_verifying_key();
-        use p256::elliptic_curve::sec1::ToEncodedPoint;
-        let rc_pub = rc_vk.as_affine().to_encoded_point(false);
+        use p256::elliptic_curve::sec1::ToSec1Point;
+        let rc_pub = rc_vk.as_affine().to_sec1_point(false);
         let rc_pub_bytes = rc_pub.as_bytes();
 
         // ring and rustcrypto should produce the same uncompressed public key

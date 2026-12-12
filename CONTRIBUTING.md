@@ -2,11 +2,31 @@
 
 ## Setup
 
-- Install Rust stable.
-- Optional tools:
-  - `cargo install cargo-fuzz`
-  - `cargo install cargo-nextest`
-  - `cargo install cargo-deny`
+Install Rust with rustup. The checkout selects the compiler, Clippy, and
+rustfmt in `rust-toolchain.toml`. Run `cargo test --locked --workspace` for
+the default suite. The first build needs GitHub access or a populated Cargo
+cache for the [pinned OpenPGP and Cucumber dependencies](docs/how-to/upgrade-crypto-adapters.md).
+
+Run `cargo xtask bdd` for the complete Cucumber suite. The default workspace
+features leave most step definitions disabled. The full `uk-all` run treats
+skipped steps as failures.
+
+For `cargo xtask ci`, install nightly for fuzzing. These tool versions match
+the [Rust CI image](.github/ci/uselesskey-rust-small.Dockerfile). Versions of
+`cargo-deny` can differ in how they handle unmaintained dependencies.
+
+```bash
+rustup toolchain install nightly --profile minimal
+cargo +stable install --locked cargo-fuzz@0.13.1 cargo-deny@0.19.6 typos-cli@1.46.2
+cargo xtask doctor --format json
+```
+
+Optional tools include `cargo-nextest`, `ripr`, and `cargo-llvm-cov`.
+When `cargo-llvm-cov` is present, CI also runs coverage. Install its matching
+LLVM tools with `rustup component add llvm-tools-preview` from this checkout.
+The final CI packaging check expects a clean checkout. To build the package
+archives with local edits, use `cargo xtask publish-check --allow-dirty`.
+Local checks and publish dry runs do not require crates.io credentials.
 
 ## Git Hooks (one-time)
 
@@ -30,9 +50,10 @@ This repository uses `xtask` for automation. You can run these commands via `car
 
 ```bash
 cargo xtask ci              # Main CI pipeline: fmt + clippy + tests + matrix + guard + bdd + no-blob + fuzz
+cargo xtask pr-lite         # Local checks for a work in progress, including uncommitted edits
 cargo xtask pr              # PR-scoped tests based on git diff (emits JSON receipt)
 cargo xtask pr-bundles      # Bundle-ledger workflow for large PR queues: snapshot, ledger, prepare, cleanup
-cargo xtask test            # Run all tests with all features
+cargo xtask test            # All features, with the Cucumber runner checked separately by bdd
 cargo xtask fmt --fix       # Fix formatting
 cargo xtask clippy          # Run clippy with -D warnings
 cargo xtask bdd             # Run Cucumber BDD tests

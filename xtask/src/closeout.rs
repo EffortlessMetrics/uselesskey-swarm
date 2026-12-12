@@ -3,7 +3,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use chrono::Utc;
 use serde::Deserialize;
 
 const ACTIVE_GOAL_TOML: &str = ".uselesskey/goals/active.toml";
@@ -134,7 +133,7 @@ struct CloseoutOutputs {
 }
 
 pub(crate) fn run(root: &Path, goal_id: &str) -> Result<()> {
-    let date = Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let date = crate::policy::today().to_string();
     let outputs = write_closeout(root, goal_id, &date)?;
     println!(
         "closeout: wrote {} and {}",

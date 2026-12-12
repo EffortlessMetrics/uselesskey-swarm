@@ -7,11 +7,19 @@
 //! - Token creation and verification round-trips with complex claims
 //! - Negative cases (wrong key for verification, algorithm family mismatch)
 
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 mod testutil;
 
 use jsonwebtoken::{Algorithm, Header, Validation, decode, encode, errors::ErrorKind};
 use serde::{Deserialize, Serialize};
 use testutil::fx;
+#[cfg(any(feature = "rsa", feature = "ecdsa", feature = "ed25519"))]
 use uselesskey_core::{Factory, Seed};
 use uselesskey_jsonwebtoken::JwtKeyExt;
 

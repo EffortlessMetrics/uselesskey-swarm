@@ -9,9 +9,15 @@
 //! 5. TLS cert from rustls works with ring for verification
 //! 6. HMAC: consistent JWK across all adapters
 
+#![cfg(feature = "cross-signing")]
+
+#[cfg(feature = "cross-tls")]
+mod support;
+
 use std::sync::OnceLock;
 
 use uselesskey_core::{Factory, Seed};
+use uselesskey_interop_tests::extract_public_key_from_spki;
 
 static FX: OnceLock<Factory> = OnceLock::new();
 
@@ -23,31 +29,7 @@ fn fx() -> &'static Factory {
     })
 }
 
-fn extract_public_key_from_spki(spki_der: &[u8]) -> &[u8] {
-    let (_, rest) = skip_tag_and_length(spki_der);
-    let (inner_len, rest) = skip_tag_and_length(rest);
-    let rest = &rest[inner_len..];
-    assert_eq!(rest[0], 0x03, "expected BIT STRING tag");
-    let (bit_string_len, rest) = skip_tag_and_length(rest);
-    assert_eq!(rest[0], 0x00, "expected 0 unused bits");
-    &rest[1..bit_string_len]
-}
-
-fn skip_tag_and_length(data: &[u8]) -> (usize, &[u8]) {
-    let data = &data[1..];
-    if data[0] & 0x80 == 0 {
-        let len = data[0] as usize;
-        (len, &data[1..])
-    } else {
-        let num_bytes = (data[0] & 0x7f) as usize;
-        let mut len: usize = 0;
-        for i in 0..num_bytes {
-            len = (len << 8) | (data[1 + i] as usize);
-        }
-        (len, &data[1 + num_bytes..])
-    }
-}
-
+#[cfg(feature = "jwt-interop")]
 fn base64_url_decode(input: &str) -> Vec<u8> {
     use base64::Engine;
     base64::engine::general_purpose::URL_SAFE_NO_PAD
@@ -402,7 +384,7 @@ mod tls_rustls_ring_verify {
     fn tls_chain_handshake_with_ring_provider() {
         let chain = fx().x509_chain("matrix-tls-ring", ChainSpec::new("matrix-ring.example.com"));
 
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = crate::support::ring_provider();
         let server_config = Arc::new(chain.server_config_rustls_with_provider(provider.clone()));
         let client_config = Arc::new(chain.client_config_rustls_with_provider(provider));
 
@@ -422,7 +404,7 @@ mod tls_rustls_ring_verify {
             ChainSpec::new("matrix-data.example.com"),
         );
 
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = crate::support::ring_provider();
         let server_config = Arc::new(chain.server_config_rustls_with_provider(provider.clone()));
         let client_config = Arc::new(chain.client_config_rustls_with_provider(provider));
 

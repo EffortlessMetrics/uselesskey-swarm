@@ -39,6 +39,8 @@ and 0.10.0 re-sign the changed bytes, so the example restores the original
 headers and signed input. You can omit those two assignments with the
 corrected helper. The CLI bundle already preserves the original signature.
 
+Use the configured `fixture.secret` for the wrong-secret case as well.
+
 ## Next pre-1.0 minor helpers
 
 The current repository checkout also provides two deterministic rejection
@@ -78,8 +80,8 @@ The Rust path gives a signed request fixture with:
   `X-Hub-Signature-256`, or `X-Slack-Signature`;
 - canonical or raw payload bytes;
 - a deterministic fixture secret;
-- near-miss request fixtures for freshness, secret, body, digest-comparison,
-  and canonicalization rejection paths.
+- near-miss fixtures for freshness, secret, body, digest, and JSON parsing
+  failures.
 
 The installed CLI bundle writes:
 
@@ -106,9 +108,12 @@ HMAC-SHA256 with the fixture secret, and compares it with the fixture header.
 | Stripe | `Stripe-Signature: t=<ts>,v1=<hex>` | `format!("{ts}.{body}")` |
 | Slack | `X-Slack-Signature: v0=<hex>` and `X-Slack-Request-Timestamp` | `format!("v0:{ts}:{body}")` |
 
-The external example in `examples/external/webhook-verifier` proves a clean
-Rust project can generate the Stripe-shaped positive fixture through the facade
-crate.
+The [external verifier](../../examples/external/webhook-verifier/) parses
+the headers and authenticates the **delivered bytes** for all three profiles.
+It tests the GitHub reference vector, UTF-8 content, and whitespace that
+would be lost by reserializing JSON. Parse the body only after checking the
+signature. The example uses a fixed clock and a 300-second tolerance for
+Stripe and Slack. The GitHub HMAC does not authenticate a timestamp.
 
 ## Negative path
 
@@ -117,19 +122,19 @@ verifier rejection:
 
 | Fixture or constructor | Stable class | Expected downstream rejection |
 | --- | --- | --- |
-| `near_miss_stale_timestamp(300)` | `webhook_stale_timestamp` | freshness window rejects before signature acceptance |
+| `near_miss_stale_timestamp(300)` | `webhook_stale_timestamp` | Stripe or Slack signature verifies, then freshness check rejects |
 | `near_miss_wrong_secret()` | `webhook_wrong_secret` | signature compare rejects unknown secret |
 | `near_miss_tampered_payload()` | `webhook_tampered_body` | signature compare rejects changed body bytes |
 | `near_miss_signature()` | `webhook_near_miss_signature` | verifier rejects a well-formed header whose digest differs by one hex digit |
-| `near_miss_malformed_canonical_payload()` | `webhook_malformed_canonical_payload` | consumer canonicalization rejects malformed JSON before verification (the raw-byte signature stays self-consistent) |
+| `near_miss_malformed_canonical_payload()` | `webhook_malformed_canonical_payload` | signature verifies, then the application rejects malformed JSON |
 | `requests/negative-missing-signature.json` | `webhook_missing_signature` | verifier rejects a request without the signature credential |
 | `requests/negative-malformed-signature.json` | `webhook_malformed_signature` | parser or verifier rejects invalid signature encoding |
 
 The two Rust-only helpers are intentionally not added to the webhook bundle.
 `near_miss_signature()` keeps the provider header shape valid so the rejection
 comes from digest comparison. `near_miss_malformed_canonical_payload()` signs
-the malformed bytes as-is; a consumer that canonicalizes before verification
-can therefore exercise its parse or canonicalization failure path.
+the malformed bytes as delivered. The external example uses a raw payload
+and a one-digit signature edit to exercise these cases on 0.9.1 too.
 
 Use the installed bundle when the test needs JSON request fixtures and
 metadata-only audit receipts.
@@ -147,6 +152,9 @@ For the installed bundle path:
 ```bash
 uselesskey verify-bundle target/webhook-fixtures
 uselesskey inspect-bundle target/webhook-fixtures
+USELESSKEY_WEBHOOK_BUNDLE="$PWD/target/webhook-fixtures" \
+  cargo test --manifest-path examples/external/webhook-verifier/Cargo.toml \
+  -- --ignored --exact verify_cli_webhook_bundle
 ```
 
 Repo-local proof for this workflow:

@@ -44,6 +44,12 @@ fn pgp_armored_fixtures_exercise_private_and_public_parse_paths() -> TestResult 
         .map_err(|_| "failed to parse armored private key")?;
     let (public, _) = SignedPublicKey::from_armor_single(Cursor::new(key.public_key_armored()))
         .map_err(|_| "failed to parse armored public key")?;
+    secret
+        .verify_bindings()
+        .map_err(|_| "invalid armored secret key binding")?;
+    public
+        .verify_bindings()
+        .map_err(|_| "invalid armored public key binding")?;
 
     check(
         secret.fingerprint().to_string() == key.fingerprint(),
@@ -59,23 +65,31 @@ fn pgp_armored_fixtures_exercise_private_and_public_parse_paths() -> TestResult 
 #[test]
 fn pgp_binary_fixtures_exercise_transferable_key_paths() -> TestResult {
     let fx = Factory::deterministic_from_str("external-pgp-binary-validation");
-    let key = fx.pgp("binary signer", PgpSpec::ed25519());
+    for spec in [PgpSpec::ed25519(), PgpSpec::rsa_2048()] {
+        let key = fx.pgp("binary signer", spec);
 
-    let secret = SignedSecretKey::from_bytes(Cursor::new(key.private_key_binary()))
-        .map_err(|_| "failed to parse binary private key")?;
-    let public = SignedPublicKey::from_bytes(Cursor::new(key.public_key_binary()))
-        .map_err(|_| "failed to parse binary public key")?;
+        let secret = SignedSecretKey::from_bytes(Cursor::new(key.private_key_binary()))
+            .map_err(|_| "failed to parse binary private key")?;
+        let public = SignedPublicKey::from_bytes(Cursor::new(key.public_key_binary()))
+            .map_err(|_| "failed to parse binary public key")?;
+        secret
+            .verify_bindings()
+            .map_err(|_| "invalid binary secret key binding")?;
+        public
+            .verify_bindings()
+            .map_err(|_| "invalid binary public key binding")?;
 
-    check(
-        secret.fingerprint().to_string() == key.fingerprint(),
-        "private binary fingerprint changed",
-    )?;
-    check(
-        public.fingerprint().to_string() == key.fingerprint(),
-        "public binary fingerprint changed",
-    )?;
-    check(!key.private_key_binary().is_empty(), "empty private key")?;
-    check(!key.public_key_binary().is_empty(), "empty public key")?;
+        check(
+            secret.fingerprint().to_string() == key.fingerprint(),
+            "private binary fingerprint changed",
+        )?;
+        check(
+            public.fingerprint().to_string() == key.fingerprint(),
+            "public binary fingerprint changed",
+        )?;
+        check(!key.private_key_binary().is_empty(), "empty private key")?;
+        check(!key.public_key_binary().is_empty(), "empty public key")?;
+    }
     Ok(())
 }
 

@@ -101,14 +101,14 @@ fn mismatched_key_is_different_from_original_public_key() {
 
 #[test]
 fn mismatched_key_parses_as_rsa_spki() {
-    use rsa::RsaPublicKey;
+    use rsa::PublicKey;
     use rsa::pkcs8::DecodePublicKey as _;
 
     let fx = Factory::deterministic_from_str("rsa-mismatch-parses");
     let kp = fx.rsa("issuer", RsaSpec::rs256());
     let mm = kp.mismatched_public_key_spki_der();
 
-    let parsed = RsaPublicKey::from_public_key_der(&mm);
+    let parsed = PublicKey::from_public_key_der(&mm);
     assert!(parsed.is_ok(), "mismatched key must parse as an RSA SPKI");
 }
 

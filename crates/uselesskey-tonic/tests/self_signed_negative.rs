@@ -6,6 +6,8 @@
 //! - corrupt PEM and truncated DER through tonic adapter layer
 //! - identity_pem() integration with tonic
 
+#![cfg(feature = "x509")]
+
 mod testutil;
 
 use testutil::fx;

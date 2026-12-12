@@ -17,6 +17,10 @@ static FX: OnceLock<Factory> = OnceLock::new();
     reason = "feature-gated helper; not used by every feature combo"
 )]
 #[cfg(any(feature = "tls", feature = "e2e", feature = "key-rotation"))]
+#[allow(
+    deprecated,
+    reason = "exercise the ring backend explicitly in compatibility tests"
+)]
 pub(crate) fn install_rustls_ring_provider() {
     use std::sync::Once;
     static PROVIDER_INIT: Once = Once::new();

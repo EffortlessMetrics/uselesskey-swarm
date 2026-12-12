@@ -27,25 +27,17 @@ fuzz_target!(|data: &[u8]| {
                 let mut results = Vec::new();
                 for v in 0..variant_count {
                     let label = format!("label-{}", v);
-                    let val: Arc<u64> =
-                        fx.get_or_init("fuzz", &label, b"spec", "v", |seed| {
-                            let mut buf = [0u8; 8];
-                            seed.fill_bytes(&mut buf);
-                            u64::from_le_bytes(buf)
-                        });
+                    let val: Arc<u64> = fx.get_or_init("fuzz", &label, b"spec", "v", |seed| {
+                        let mut buf = [0u8; 8];
+                        seed.fill_bytes(&mut buf);
+                        u64::from_le_bytes(buf)
+                    });
                     results.push((label, val));
                 }
                 // Each thread also re-fetches to confirm cache hit
-                for v in 0..variant_count {
-                    let label = format!("label-{}", v);
-                    let val2: Arc<u64> =
-                        fx.get_or_init("fuzz", &label, b"spec", "v", |seed| {
-                            let mut buf = [0u8; 8];
-                            seed.fill_bytes(&mut buf);
-                            u64::from_le_bytes(buf)
-                        });
-                    // Value must match (deterministic derivation)
-                    assert_eq!(*val2, *results[v].1);
+                for (label, original) in &results {
+                    let cached = fx.get_or_init("fuzz", label, b"spec", "v", |_| 0u64);
+                    assert!(Arc::ptr_eq(original, &cached));
                 }
                 results
             })
@@ -55,14 +47,10 @@ fuzz_target!(|data: &[u8]| {
     let all_results: Vec<Vec<(String, Arc<u64>)>> =
         handles.into_iter().map(|h| h.join().unwrap()).collect();
 
-    // All threads must agree on the same value for each label
-    for v in 0..variant_count {
-        let expected = &all_results[0][v].1;
-        for thread_results in &all_results[1..] {
-            assert_eq!(
-                *thread_results[v].1, **expected,
-                "threads disagree on value for label-{v}"
-            );
+    // Deterministic equality alone would also pass if every thread regenerated.
+    for thread_results in &all_results[1..] {
+        for ((label, expected), (_, actual)) in all_results[0].iter().zip(thread_results) {
+            assert!(Arc::ptr_eq(expected, actual), "cache miss for {label}");
         }
     }
 });

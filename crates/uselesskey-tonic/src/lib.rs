@@ -25,6 +25,7 @@
 //! # let _ = (server_tls, client_tls);
 //! ```
 
+#[cfg(feature = "x509")]
 use tonic::transport::{Certificate, ClientTlsConfig, Identity, ServerTlsConfig};
 
 /// Convert uselesskey fixtures into `tonic::transport::Identity`.
@@ -118,7 +119,7 @@ impl TonicMtlsExt for uselesskey_x509::X509Chain {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "x509"))]
 mod tests {
     use super::{TonicClientTlsExt, TonicIdentityExt, TonicMtlsExt, TonicServerTlsExt};
     use std::sync::OnceLock;

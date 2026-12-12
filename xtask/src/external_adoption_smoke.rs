@@ -255,7 +255,7 @@ fn run_with_matrix(
     let mut receipt = ExternalAdoptionSmokeReceipt {
         schema_version: 1,
         status: "running".to_string(),
-        generated_at: chrono::Utc::now().to_rfc3339(),
+        generated_at: jiff::Timestamp::now().to_string(),
         git_sha: git_head_sha().ok(),
         mode: if options.version.is_some() {
             SmokeMode::Version
@@ -409,7 +409,7 @@ fn run_matrix(
     if ci_recipes {
         run_external_examples(root, source, CI_RECIPE_EXAMPLES, work_dir, log_dir, receipt)?;
         run_ci_recipes(&cli_bin, work_dir, log_dir, receipt)?;
-        return Ok(());
+        return test_webhook_bundle(root, work_dir, "ci-recipe-webhook", log_dir, receipt);
     }
 
     run_external_examples(root, source, EXTERNAL_EXAMPLES, work_dir, log_dir, receipt)?;
@@ -435,6 +435,10 @@ fn run_matrix(
             receipt,
             &cli_compatibility,
         )?;
+    }
+    // Published CLIs are checked against their own bundle contracts.
+    if !cli_compatibility.published_version {
+        test_webhook_bundle(root, work_dir, "webhook-cli", log_dir, receipt)?;
     }
     Ok(())
 }
@@ -539,7 +543,7 @@ fn run_external_example(
     cmd.args(["test", "--quiet"])
         .current_dir(&project_dir)
         .env("CARGO_TARGET_DIR", &target_dir);
-    run_command_step(
+    let stdout = run_command_step(
         receipt,
         &format!("external-example-{}", example.name),
         cmd,
@@ -547,7 +551,64 @@ fn run_external_example(
         log_dir,
         &[project_artifact.as_str(), target_artifact.as_str()],
     )?;
+    require_passing_test(receipt, example.name, &stdout)?;
     record_project(receipt, example.name, &project_dir, &[target_artifact]);
+    Ok(())
+}
+
+fn test_webhook_bundle(
+    root: &Path,
+    work_dir: &Path,
+    cli_project: &str,
+    log_dir: &Path,
+    receipt: &mut ExternalAdoptionSmokeReceipt,
+) -> Result<()> {
+    let bundle = work_dir.join(cli_project).join("target/uselesskey-webhook");
+    let project = work_dir.join(WEBHOOK_VERIFIER_EXAMPLE.name);
+    let inherited = std::env::var_os("CARGO_TARGET_DIR");
+    let mut cmd = Command::new("cargo");
+    cmd.args([
+        "test",
+        "--quiet",
+        "--",
+        "--ignored",
+        "--exact",
+        "verify_cli_webhook_bundle",
+    ])
+    .current_dir(&project)
+    .env("USELESSKEY_WEBHOOK_BUNDLE", &bundle)
+    .env(
+        "CARGO_TARGET_DIR",
+        external_examples_target_dir(root, work_dir, inherited.as_deref()),
+    );
+    let name = "external-webhook-bundle-verification";
+    let stdout = run_command_step(
+        receipt,
+        name,
+        cmd,
+        &project,
+        log_dir,
+        &[&relative_artifact_from_path(&bundle)],
+    )?;
+    require_passing_test(receipt, name, &stdout)
+}
+
+fn require_passing_test(
+    receipt: &mut ExternalAdoptionSmokeReceipt,
+    name: &str,
+    stdout: &Path,
+) -> Result<()> {
+    if !has_passing_test(&fs::read_to_string(stdout)?) {
+        let details = format!(
+            "{name} did not run any passing tests (see {})",
+            stdout.display()
+        );
+        if let Some(step) = receipt.steps.last_mut() {
+            step.status = "failed".to_owned();
+            step.details = Some(details.clone());
+        }
+        bail!("{details}");
+    }
     Ok(())
 }
 
@@ -1322,6 +1383,16 @@ fn copy_dir_recursive(source: &Path, destination: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn has_passing_test(output: &str) -> bool {
+    output.lines().any(|line| {
+        line.trim()
+            .strip_prefix("test result: ok. ")
+            .and_then(|summary| summary.split_once(" passed;"))
+            .and_then(|(count, _)| count.parse::<usize>().ok())
+            .is_some_and(|count| count > 0)
+    })
 }
 
 fn verify_bundle_shape(bundle_dir: &Path, expected_profile: &str) -> Result<()> {
@@ -2985,6 +3056,17 @@ mod tests {
             smoke_cargo_target_dir(root, work_dir, "local-cli", Some(OsStr::new(""))),
             PathBuf::from("repo/target/external-adoption-smoke/work/cargo-target/local-cli")
         );
+    }
+
+    #[test]
+    fn external_adoption_requires_nonzero_execution() {
+        let empty = "test result: ok. 0 passed; 0 failed; 1 ignored";
+        assert!(!has_passing_test(empty));
+        assert!(!has_passing_test("running 0 tests"));
+        assert!(!has_passing_test("test result: FAILED. 1 passed; 1 failed"));
+        assert!(has_passing_test(&format!(
+            "{empty}\ntest result: ok. 2 passed; 0 failed"
+        )));
     }
 
     #[test]

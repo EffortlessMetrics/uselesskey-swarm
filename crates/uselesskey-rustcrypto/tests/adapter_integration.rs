@@ -7,6 +7,13 @@
 //! - Key serialization round-trips (DER -> RustCrypto -> DER)
 //! - Deterministic mode consistency
 
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 use std::sync::OnceLock;
 
 use uselesskey_core::{Factory, Seed};
@@ -96,24 +103,23 @@ mod rsa_rustcrypto {
     }
 
     #[test]
-    fn rsa_key_serialization_roundtrip() {
+    fn rsa_key_serialization_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
         use rsa::pkcs8::{DecodePrivateKey, EncodePrivateKey};
 
         let fx = fx();
         let kp = fx.rsa("rc-rsa-serde", RsaSpec::rs256());
 
         let private_key = kp.rsa_private_key();
-        let re_encoded = private_key.to_pkcs8_der().expect("encode");
-        let decoded = rsa::RsaPrivateKey::from_pkcs8_der(re_encoded.as_bytes()).expect("re-decode");
+        let re_encoded = private_key.to_pkcs8_der()?;
+        let decoded = rsa::PrivateKey::from_pkcs8_der(re_encoded.as_bytes())?;
 
         // Verify the round-tripped key still works
         let signing_key = SigningKey::<Sha256>::new_unprefixed(decoded);
         let signature = signing_key.sign(b"round-trip");
 
         let verifying_key = VerifyingKey::<Sha256>::new_unprefixed(kp.rsa_public_key());
-        verifying_key
-            .verify(b"round-trip", &signature)
-            .expect("verify after round-trip");
+        verifying_key.verify(b"round-trip", &signature)?;
+        Ok(())
     }
 }
 

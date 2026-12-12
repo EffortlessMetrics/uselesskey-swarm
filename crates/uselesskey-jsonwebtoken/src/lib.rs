@@ -151,72 +151,73 @@ pub trait JwtKeyExt {
     fn decoding_key(&self) -> DecodingKey;
 }
 
-#[cfg(feature = "rsa")]
-impl JwtKeyExt for uselesskey_rsa::RsaKeyPair {
+/// Fallible conversions to jsonwebtoken keys for tests that propagate errors.
+pub trait TryJwtKeyExt {
+    /// Parse the signing key without panicking on a rejected fixture.
+    fn try_encoding_key(&self) -> jsonwebtoken::errors::Result<EncodingKey>;
+
+    /// Parse the verification key without panicking on a rejected fixture.
+    fn try_decoding_key(&self) -> jsonwebtoken::errors::Result<DecodingKey>;
+}
+
+impl<T: TryJwtKeyExt + ?Sized> JwtKeyExt for T {
     fn encoding_key(&self) -> EncodingKey {
-        EncodingKey::from_rsa_pem(self.private_key_pkcs8_pem().as_bytes())
-            .expect("failed to create EncodingKey from RSA PEM")
+        self.try_encoding_key()
+            .expect("failed to create EncodingKey from fixture")
     }
 
     fn decoding_key(&self) -> DecodingKey {
+        self.try_decoding_key()
+            .expect("failed to create DecodingKey from fixture")
+    }
+}
+
+#[cfg(feature = "rsa")]
+impl TryJwtKeyExt for uselesskey_rsa::RsaKeyPair {
+    fn try_encoding_key(&self) -> jsonwebtoken::errors::Result<EncodingKey> {
+        EncodingKey::from_rsa_pem(self.private_key_pkcs8_pem().as_bytes())
+    }
+
+    fn try_decoding_key(&self) -> jsonwebtoken::errors::Result<DecodingKey> {
         DecodingKey::from_rsa_pem(self.public_key_spki_pem().as_bytes())
-            .expect("failed to create DecodingKey from RSA PEM")
     }
 }
 
 #[cfg(feature = "ecdsa")]
-impl JwtKeyExt for uselesskey_ecdsa::EcdsaKeyPair {
-    fn encoding_key(&self) -> EncodingKey {
+impl TryJwtKeyExt for uselesskey_ecdsa::EcdsaKeyPair {
+    fn try_encoding_key(&self) -> jsonwebtoken::errors::Result<EncodingKey> {
         EncodingKey::from_ec_pem(self.private_key_pkcs8_pem().as_bytes())
-            .expect("failed to create EncodingKey from EC PEM")
     }
 
-    fn decoding_key(&self) -> DecodingKey {
+    fn try_decoding_key(&self) -> jsonwebtoken::errors::Result<DecodingKey> {
         DecodingKey::from_ec_pem(self.public_key_spki_pem().as_bytes())
-            .expect("failed to create DecodingKey from EC PEM")
     }
 }
 
 #[cfg(feature = "ed25519")]
-impl JwtKeyExt for uselesskey_ed25519::Ed25519KeyPair {
-    fn encoding_key(&self) -> EncodingKey {
+impl TryJwtKeyExt for uselesskey_ed25519::Ed25519KeyPair {
+    fn try_encoding_key(&self) -> jsonwebtoken::errors::Result<EncodingKey> {
         EncodingKey::from_ed_pem(self.private_key_pkcs8_pem().as_bytes())
-            .expect("failed to create EncodingKey from Ed25519 PEM")
     }
 
-    fn decoding_key(&self) -> DecodingKey {
+    fn try_decoding_key(&self) -> jsonwebtoken::errors::Result<DecodingKey> {
         DecodingKey::from_ed_pem(self.public_key_spki_pem().as_bytes())
-            .expect("failed to create DecodingKey from Ed25519 PEM")
     }
 }
 
 #[cfg(feature = "hmac")]
-impl JwtKeyExt for uselesskey_hmac::HmacSecret {
-    fn encoding_key(&self) -> EncodingKey {
+impl TryJwtKeyExt for uselesskey_hmac::HmacSecret {
+    fn try_encoding_key(&self) -> jsonwebtoken::errors::Result<EncodingKey> {
         EncodingKey::from_secret(self.secret_bytes())
     }
 
-    fn decoding_key(&self) -> DecodingKey {
+    fn try_decoding_key(&self) -> jsonwebtoken::errors::Result<DecodingKey> {
         DecodingKey::from_secret(self.secret_bytes())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::OnceLock;
-    use uselesskey_core::{Factory, Seed};
-
-    static FX: OnceLock<Factory> = OnceLock::new();
-
-    fn fx() -> Factory {
-        FX.get_or_init(|| {
-            let seed = Seed::from_env_value("uselesskey-jsonwebtoken-inline-test-seed-v1")
-                .expect("test seed should always parse");
-            Factory::deterministic(seed)
-        })
-        .clone()
-    }
-
     #[cfg(feature = "rsa")]
     mod rsa_tests {
         use crate::JwtKeyExt;
@@ -233,7 +234,7 @@ mod tests {
 
         #[test]
         fn test_rsa_sign_and_verify() {
-            let fx = super::fx();
+            let fx = Factory::deterministic_from_str("uselesskey-jsonwebtoken-inline-test-seed-v1");
             let keypair = fx.rsa("test-issuer", RsaSpec::rs256());
 
             let claims = TestClaims {
@@ -408,7 +409,7 @@ mod tests {
 
     #[cfg(feature = "hmac")]
     mod hmac_tests {
-        use crate::JwtKeyExt;
+        use crate::{JwtKeyExt, TryJwtKeyExt};
         use jsonwebtoken::{Algorithm, Header, Validation, decode, encode};
         use serde::{Deserialize, Serialize};
         use uselesskey_core::Factory;
@@ -421,7 +422,7 @@ mod tests {
         }
 
         #[test]
-        fn test_hmac_hs256_sign_and_verify() {
+        fn test_hmac_hs256_sign_and_verify() -> jsonwebtoken::errors::Result<()> {
             let fx = Factory::random();
             let secret = fx.hmac("test-secret", HmacSpec::hs256());
 
@@ -431,13 +432,13 @@ mod tests {
             };
 
             let header = Header::new(Algorithm::HS256);
-            let token = encode(&header, &claims, &secret.encoding_key()).unwrap();
+            let token = encode(&header, &claims, &secret.try_encoding_key()?)?;
 
             let validation = Validation::new(Algorithm::HS256);
-            let decoded =
-                decode::<TestClaims>(&token, &secret.decoding_key(), &validation).unwrap();
+            let decoded = decode::<TestClaims>(&token, &secret.try_decoding_key()?, &validation)?;
 
             assert_eq!(decoded.claims, claims);
+            Ok(())
         }
 
         #[test]

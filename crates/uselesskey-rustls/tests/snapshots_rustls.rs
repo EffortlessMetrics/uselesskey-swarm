@@ -4,11 +4,19 @@
 //! fixtures to detect unintended changes in adapter output.
 //! CRITICAL: No actual key bytes appear in snapshots — all crypto material is redacted.
 
+#![cfg(any(
+    feature = "x509",
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519"
+))]
+
 mod testutil;
 
 use serde::Serialize;
 use testutil::fx;
 
+#[cfg(any(feature = "rsa", feature = "ecdsa", feature = "ed25519"))]
 #[derive(Serialize)]
 struct RustlsKeySnapshot {
     key_type: &'static str,

@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use uselesskey::{Factory, NegativeToken, RsaFactoryExt, RsaSpec, TokenFactoryExt, TokenSpec};
 
 #[test]

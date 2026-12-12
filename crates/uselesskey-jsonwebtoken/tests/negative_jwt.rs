@@ -3,6 +3,8 @@
 //! Verifies that negative fixtures (mismatched keys) fail JWT
 //! signature validation when used via the jsonwebtoken adapter.
 
+#![cfg(any(feature = "ecdsa", feature = "ed25519"))]
+
 mod testutil;
 
 use jsonwebtoken::{Algorithm, DecodingKey, Header, Validation, decode, encode};

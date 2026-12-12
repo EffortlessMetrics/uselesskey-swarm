@@ -608,10 +608,13 @@ fn load_chain_inner(
         return Arc::new(ChainInner::unavailable(X509ChainError::RsaBits));
     }
     let spec_bytes = spec.stable_bytes();
-    factory.get_or_init(DOMAIN_X509_CHAIN, label, &spec_bytes, variant, |seed| {
-        generate_chain(factory, label, spec, variant, *seed.bytes())
-            .unwrap_or_else(ChainInner::unavailable)
-    })
+    // Only completed chains belong in the cache. The compatibility API can
+    // still report an error without making it permanent for this identity.
+    factory
+        .get_or_try_init(DOMAIN_X509_CHAIN, label, &spec_bytes, variant, |seed| {
+            generate_chain(factory, label, spec, variant, *seed.bytes())
+        })
+        .unwrap_or_else(|error| Arc::new(ChainInner::unavailable(error)))
 }
 
 impl ChainInner {
@@ -690,7 +693,17 @@ mod tests {
     use super::*;
     use crate::cert::X509FactoryExt;
     use crate::testutil::fx;
-    use uselesskey_core::Seed;
+
+    #[test]
+    fn unavailable_chain_is_not_cached() {
+        let factory = fx();
+        let spec = ChainSpec::new("test.example.com").with_leaf_validity_days(u32::MAX);
+        let first = factory.x509_chain("retry", spec.clone());
+        let second = factory.x509_chain("retry", spec);
+        assert_eq!(first.generation_error(), Some(X509ChainError::Validity));
+        assert_eq!(second.generation_error(), first.generation_error());
+        assert!(!Arc::ptr_eq(&first.inner, &second.inner));
+    }
 
     #[test]
     fn test_chain_generation() {
@@ -748,8 +761,7 @@ mod tests {
 
     #[test]
     fn test_chain_determinism() {
-        let seed = Seed::from_env_value("test-seed").unwrap();
-        let factory = Factory::deterministic(seed);
+        let factory = Factory::deterministic_from_str("test-seed");
         let spec = ChainSpec::new("test.example.com");
 
         let chain1 = X509Chain::new(factory.clone(), "test", spec.clone());
@@ -787,8 +799,7 @@ mod tests {
 
     #[test]
     fn test_chain_isolation_from_self_signed() {
-        let seed = Seed::from_env_value("test-seed").unwrap();
-        let factory = Factory::deterministic(seed);
+        let factory = Factory::deterministic_from_str("test-seed");
 
         // Generate a self-signed cert first
         let self_signed_spec = crate::X509Spec::self_signed("test.example.com");
@@ -872,28 +883,29 @@ mod tests {
     }
 
     #[test]
-    fn test_tempfile_outputs() {
+    fn test_tempfile_outputs() -> Result<(), Error> {
         let factory = fx();
         let spec = ChainSpec::new("test.example.com");
         let chain = X509Chain::new(factory, "test", spec);
 
-        let leaf_cert = chain.write_leaf_cert_pem().unwrap();
+        let leaf_cert = chain.write_leaf_cert_pem()?;
         assert!(leaf_cert.path().exists());
 
-        let leaf_cert_der = chain.write_leaf_cert_der().unwrap();
+        let leaf_cert_der = chain.write_leaf_cert_der()?;
         assert!(leaf_cert_der.path().exists());
 
-        let leaf_key = chain.write_leaf_private_key_pem().unwrap();
+        let leaf_key = chain.write_leaf_private_key_pem()?;
         assert!(leaf_key.path().exists());
 
-        let chain_file = chain.write_chain_pem().unwrap();
+        let chain_file = chain.write_chain_pem()?;
         assert!(chain_file.path().exists());
 
-        let full_chain_file = chain.write_full_chain_pem().unwrap();
+        let full_chain_file = chain.write_full_chain_pem()?;
         assert!(full_chain_file.path().exists());
 
-        let root_cert = chain.write_root_cert_pem().unwrap();
+        let root_cert = chain.write_root_cert_pem()?;
         assert!(root_cert.path().exists());
+        Ok(())
     }
 
     #[test]

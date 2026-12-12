@@ -3,6 +3,8 @@
 //! Verifies that the PEM output passed to tonic has the correct structure
 //! and ordering for TLS handshakes to succeed.
 
+#![cfg(feature = "x509")]
+
 mod testutil;
 
 use testutil::fx;

@@ -44,7 +44,11 @@ fn verify_stability(items: &[FixtureItem]) {
             let a = &items[i];
             let b = &items[j];
             if a.kid == b.kid {
-                assert!(a.index < b.index, "stable tie-break by insertion for kid {}", a.kid);
+                assert!(
+                    a.index < b.index,
+                    "stable tie-break by insertion for kid {}",
+                    a.kid
+                );
             }
         }
     }

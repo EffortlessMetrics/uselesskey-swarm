@@ -23,16 +23,16 @@ fn rsa_3072_produces_parseable_keys() {
     let fx = fx();
     let kp = fx.rsa("rsa3072-parse", RsaSpec::new(3072));
 
-    let priv_result = rsa::RsaPrivateKey::from_pkcs8_der(kp.private_key_pkcs8_der());
+    let priv_result = rsa::PrivateKey::from_pkcs8_der(kp.private_key_pkcs8_der());
     assert!(priv_result.is_ok(), "RSA-3072 private DER should parse");
 
-    let priv_pem_result = rsa::RsaPrivateKey::from_pkcs8_pem(kp.private_key_pkcs8_pem());
+    let priv_pem_result = rsa::PrivateKey::from_pkcs8_pem(kp.private_key_pkcs8_pem());
     assert!(priv_pem_result.is_ok(), "RSA-3072 private PEM should parse");
 
-    let pub_result = rsa::RsaPublicKey::from_public_key_der(kp.public_key_spki_der());
+    let pub_result = rsa::PublicKey::from_public_key_der(kp.public_key_spki_der());
     assert!(pub_result.is_ok(), "RSA-3072 public DER should parse");
 
-    let pub_pem_result = rsa::RsaPublicKey::from_public_key_pem(kp.public_key_spki_pem());
+    let pub_pem_result = rsa::PublicKey::from_public_key_pem(kp.public_key_spki_pem());
     assert!(pub_pem_result.is_ok(), "RSA-3072 public PEM should parse");
 }
 
@@ -49,16 +49,16 @@ fn rsa_3072_deterministic_is_stable() {
 }
 
 #[test]
-fn rsa_3072_mismatch_is_parseable_and_different() {
+fn rsa_3072_mismatch_is_parseable_and_different() -> Result<(), Box<dyn std::error::Error>> {
     let fx = fx();
     let kp = fx.rsa("rsa3072-mm", RsaSpec::new(3072));
 
-    let good = rsa::RsaPublicKey::from_public_key_der(kp.public_key_spki_der()).unwrap();
-    let other =
-        rsa::RsaPublicKey::from_public_key_der(&kp.mismatched_public_key_spki_der()).unwrap();
+    let good = rsa::PublicKey::from_public_key_der(kp.public_key_spki_der())?;
+    let other = rsa::PublicKey::from_public_key_der(&kp.mismatched_public_key_spki_der())?;
 
     use rsa::traits::PublicKeyParts;
     assert_ne!(good.n(), other.n());
+    Ok(())
 }
 
 // =========================================================================
@@ -70,10 +70,10 @@ fn rsa_4096_produces_parseable_keys() {
     let fx = fx();
     let kp = fx.rsa("rsa4096-parse", RsaSpec::new(4096));
 
-    let priv_result = rsa::RsaPrivateKey::from_pkcs8_der(kp.private_key_pkcs8_der());
+    let priv_result = rsa::PrivateKey::from_pkcs8_der(kp.private_key_pkcs8_der());
     assert!(priv_result.is_ok(), "RSA-4096 private DER should parse");
 
-    let pub_result = rsa::RsaPublicKey::from_public_key_der(kp.public_key_spki_der());
+    let pub_result = rsa::PublicKey::from_public_key_der(kp.public_key_spki_der());
     assert!(pub_result.is_ok(), "RSA-4096 public DER should parse");
 }
 
@@ -88,16 +88,16 @@ fn rsa_4096_deterministic_is_stable() {
 }
 
 #[test]
-fn rsa_4096_mismatch_is_parseable_and_different() {
+fn rsa_4096_mismatch_is_parseable_and_different() -> Result<(), Box<dyn std::error::Error>> {
     let fx = fx();
     let kp = fx.rsa("rsa4096-mm", RsaSpec::new(4096));
 
-    let good = rsa::RsaPublicKey::from_public_key_der(kp.public_key_spki_der()).unwrap();
-    let other =
-        rsa::RsaPublicKey::from_public_key_der(&kp.mismatched_public_key_spki_der()).unwrap();
+    let good = rsa::PublicKey::from_public_key_der(kp.public_key_spki_der())?;
+    let other = rsa::PublicKey::from_public_key_der(&kp.mismatched_public_key_spki_der())?;
 
     use rsa::traits::PublicKeyParts;
     assert_ne!(good.n(), other.n());
+    Ok(())
 }
 
 // =========================================================================
@@ -128,7 +128,7 @@ fn random_mode_produces_valid_keys() {
     assert!(kp.private_key_pkcs8_pem().contains("BEGIN PRIVATE KEY"));
     assert!(kp.public_key_spki_pem().contains("BEGIN PUBLIC KEY"));
 
-    let parsed = rsa::RsaPrivateKey::from_pkcs8_der(kp.private_key_pkcs8_der());
+    let parsed = rsa::PrivateKey::from_pkcs8_der(kp.private_key_pkcs8_der());
     assert!(parsed.is_ok());
 }
 
@@ -154,7 +154,7 @@ fn corrupt_pem_for_3072_and_4096() {
         let original = kp.private_key_pkcs8_pem();
         let bad = kp.private_key_pkcs8_pem_corrupt(CorruptPem::BadBase64);
         assert_ne!(bad, original);
-        assert!(rsa::RsaPrivateKey::from_pkcs8_pem(&bad).is_err());
+        assert!(rsa::PrivateKey::from_pkcs8_pem(&bad).is_err());
     }
 }
 

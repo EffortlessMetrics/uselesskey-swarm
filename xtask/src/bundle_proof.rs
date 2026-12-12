@@ -724,7 +724,7 @@ pub(crate) fn bundle_proof_receipt(
         schema_version: 1,
         lane: "bundle-proof".to_string(),
         profile: profile.to_string(),
-        generated_at: chrono::Utc::now().to_rfc3339(),
+        generated_at: jiff::Timestamp::now().to_string(),
         git_sha: git_head_sha().ok(),
         bundle_dir: input.bundle_dir.display().to_string(),
         manifest_path: input.manifest_path.display().to_string(),

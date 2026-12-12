@@ -22,4 +22,4 @@ workspace cargo-deny advisories: `ok`
 | materialize-shape | materialize-shape-buildrs-example | none | common-lane-clean |
 | materialize-rsa | materialize-buildrs-example | rsa-legacy-0.9, rsa-modern-0.10 | specialized-lane |
 | jsonwebtoken-adapter | uselesskey-jsonwebtoken | jsonwebtoken, rsa-legacy-0.9, rsa-modern-0.10 | adapter-island |
-| pgp-adapter | uselesskey-pgp | pgp, rsa-legacy-0.9 | adapter-island |
+| pgp-adapter | uselesskey-pgp | pgp, rsa-legacy-0.9, rsa-modern-0.10 | adapter-island |

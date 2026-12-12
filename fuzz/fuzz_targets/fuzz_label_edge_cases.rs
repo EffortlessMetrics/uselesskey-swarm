@@ -43,30 +43,20 @@ fuzz_target!(|input: LabelEdgeInput| {
         assert_eq!(d1.bytes(), d2.bytes());
 
         // Factory get_or_init must not panic.
-        let val: Arc<u64> = factory.get_or_init(
-            "fuzz:label-edge",
-            label.as_str(),
-            b"spec",
-            "v",
-            |seed| {
+        let val: Arc<u64> =
+            factory.get_or_init("fuzz:label-edge", label.as_str(), b"spec", "v", |seed| {
                 let mut buf = [0u8; 8];
                 seed.fill_bytes(&mut buf);
                 u64::from_le_bytes(buf)
-            },
-        );
+            });
 
         // Cache hit must return same value.
-        let val2: Arc<u64> = factory.get_or_init(
-            "fuzz:label-edge",
-            label.as_str(),
-            b"spec",
-            "v",
-            |seed| {
+        let val2: Arc<u64> =
+            factory.get_or_init("fuzz:label-edge", label.as_str(), b"spec", "v", |seed| {
                 let mut buf = [0u8; 8];
                 seed.fill_bytes(&mut buf);
                 u64::from_le_bytes(buf)
-            },
-        );
+            });
         assert_eq!(*val, *val2);
     }
 
@@ -77,8 +67,20 @@ fuzz_target!(|input: LabelEdgeInput| {
         let a = *iter.next().unwrap();
         let b = *iter.next().unwrap();
 
-        let id_a = ArtifactId::new("fuzz:label-edge", a.as_str(), b"spec", "v", DerivationVersion::V1);
-        let id_b = ArtifactId::new("fuzz:label-edge", b.as_str(), b"spec", "v", DerivationVersion::V1);
+        let id_a = ArtifactId::new(
+            "fuzz:label-edge",
+            a.as_str(),
+            b"spec",
+            "v",
+            DerivationVersion::V1,
+        );
+        let id_b = ArtifactId::new(
+            "fuzz:label-edge",
+            b.as_str(),
+            b"spec",
+            "v",
+            DerivationVersion::V1,
+        );
         let da = derive_seed(&Seed::new(input.seed), &id_a);
         let db = derive_seed(&Seed::new(input.seed), &id_b);
         // Different labels must produce different seeds (collision astronomically unlikely).

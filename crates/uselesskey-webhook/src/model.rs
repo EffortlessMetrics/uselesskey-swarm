@@ -138,8 +138,7 @@ pub enum NearMissScenario {
     NearMissSignature,
     /// Payload bytes that cannot form the expected canonical input.
     ///
-    /// The body is signed as-is but is not parseable as canonical JSON, so a
-    /// verifier that canonicalizes the request before checking the digest
-    /// rejects at the canonicalization step.
+    /// The signature verifies over the delivered bytes. Parsing those bytes
+    /// as JSON then fails at the application layer.
     MalformedCanonicalPayload,
 }

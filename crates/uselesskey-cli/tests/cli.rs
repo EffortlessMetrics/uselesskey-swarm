@@ -476,6 +476,78 @@ fn bad_format_for_kind_exits_nonzero() -> TestResult<()> {
 }
 
 #[test]
+fn bundle_reruns_require_identical_inputs_and_files() -> TestResult<()> {
+    let dir = tempdir().test_context("tempdir")?;
+    let output = dir.path().join("bundle");
+    fs::create_dir(&output).test_context("empty output")?;
+    let generate = |profile: &str, seed: &str| -> TestResult<Command> {
+        let mut cmd = Command::cargo_bin("uselesskey").test_context("CLI")?;
+        cmd.args(["bundle", "--profile", profile, "--seed", seed, "--out"])
+            .arg(&output);
+        Ok(cmd)
+    };
+
+    generate("webhook", "a")?.assert().success();
+    let manifest = output.join("manifest.json");
+    let before = fs::read(&manifest).test_context("read manifest")?;
+    generate("webhook", "a")?.assert().success();
+    for (profile, seed) in [("webhook", "b"), ("oidc", "a")] {
+        generate(profile, seed)?
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("new --out"));
+    }
+    assert!(before == fs::read(&manifest).test_context("reread manifest")?);
+    Command::cargo_bin("uselesskey")
+        .test_context("CLI")?
+        .arg("audit-bundle")
+        .arg(&output)
+        .args(["--ci", "--expect-profile", "webhook", "--policy", "strict"])
+        .assert()
+        .success();
+
+    let extra = output.join("notes.txt");
+    fs::write(&extra, "private notes").test_context("place extra file")?;
+    generate("webhook", "a")?.assert().failure();
+    assert!(fs::read_to_string(extra).test_context("unrelated file")? == "private notes");
+    Command::cargo_bin("uselesskey")
+        .test_context("CLI")?
+        .arg("audit-bundle")
+        .arg(&output)
+        .arg("--ci")
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("unexpected_artifact"));
+    Ok(())
+}
+
+#[test]
+fn bundle_never_overwrites_an_existing_artifact_or_manifest() -> TestResult<()> {
+    for name in [
+        "requests/valid.json",
+        "receipts/materialization.json",
+        "manifest.json",
+    ] {
+        let dir = tempdir().test_context("tempdir")?;
+        let output = dir.path().join("bundle");
+        let existing = output.join(name);
+        fs::create_dir_all(existing.parent().test_context("parent")?)
+            .test_context("create directory")?;
+        fs::write(&existing, "user-owned").test_context("existing file")?;
+        Command::cargo_bin("uselesskey")
+            .test_context("CLI")?
+            .args(["bundle", "--profile", "webhook", "--out"])
+            .arg(&output)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("user-owned").not());
+        assert!(fs::read_to_string(existing).test_context("preserved")? == "user-owned");
+        assert!(!output.join("requests/negative-wrong-secret.json").exists());
+    }
+    Ok(())
+}
+
+#[test]
 fn bundle_writes_manifest_schema() -> TestResult<()> {
     let dir = tempdir().test_context("tempdir")?;
     let bundle_dir = dir.path().join("bundle");
@@ -2198,6 +2270,40 @@ fn audit_bundle_fails_on_unexpected_bundle_file() -> TestResult<()> {
         .assert()
         .failure()
         .stderr(predicate::str::contains("unexpected_artifact"));
+    Ok(())
+}
+
+#[test]
+#[cfg(unix)]
+fn audit_bundle_rejects_nonportable_names_before_comparing_paths() -> TestResult<()> {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let dir = tempdir().test_context("tempdir")?;
+    let bundle_dir = dir.path().join("bundle");
+    Command::cargo_bin("uselesskey")
+        .test_context("bin exists")?
+        .args(["bundle", "--profile", "webhook", "--out"])
+        .arg(&bundle_dir)
+        .assert()
+        .success();
+    assert!(bundle_dir.join("receipts/audit-surface.json").is_file());
+    for name in [
+        OsStr::new(r"receipts\audit-surface.json"),
+        OsStr::from_bytes(b"invalid-\xff"),
+        OsStr::new("line\nbreak"),
+    ] {
+        let extra = bundle_dir.join(name);
+        fs::write(&extra, "{}").test_context("create extra file")?;
+        Command::cargo_bin("uselesskey")
+            .test_context("bin exists")?
+            .args(["audit-bundle", "--ci", "--path"])
+            .arg(&bundle_dir)
+            .assert()
+            .code(1)
+            .stderr(predicate::str::contains("unexpected_artifact"));
+        fs::remove_file(extra).test_context("remove extra file")?;
+    }
     Ok(())
 }
 

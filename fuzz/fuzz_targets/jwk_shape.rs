@@ -23,13 +23,12 @@ fn string_from_bytes(bytes: &[u8], fallback: &str) -> String {
 }
 
 fuzz_target!(|data: &[u8]| {
-    let mut jwks = Jwks {
-        keys: Vec::new(),
-    };
+    let mut jwks = Jwks { keys: Vec::new() };
 
     for (idx, chunk) in data.chunks(16).take(64).enumerate() {
         let kid = string_from_bytes(chunk, "fallback");
-        let material = string_from_bytes(&chunk.iter().rev().copied().collect::<Vec<_>>(), "material");
+        let material =
+            string_from_bytes(&chunk.iter().rev().copied().collect::<Vec<_>>(), "material");
 
         match idx % 3 {
             0 => {
@@ -68,11 +67,13 @@ fuzz_target!(|data: &[u8]| {
     }
 
     let rendered = jwks.to_string();
-    let parsed: serde_json::Value = serde_json::from_str(&rendered).expect("serialized jwks should be JSON");
-    assert!(parsed["keys"].as_array().is_some());
-
-    for key in parsed["keys"].as_array().unwrap() {
-        assert!(key.get("kid").is_some());
-        assert!(!key.get("kid").unwrap().as_str().unwrap().is_empty());
+    let parsed = serde_json::from_str::<serde_json::Value>(&rendered);
+    let keys = parsed
+        .as_ref()
+        .ok()
+        .and_then(|value| value["keys"].as_array());
+    assert_eq!(keys.map(Vec::len), Some(jwks.keys.len()));
+    for key in keys.into_iter().flatten() {
+        assert!(key["kid"].as_str().is_some_and(|kid| !kid.is_empty()));
     }
 });

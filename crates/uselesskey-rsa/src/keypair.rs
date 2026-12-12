@@ -16,7 +16,7 @@ use rsa09::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
 use rsa09::{RsaPrivateKey, RsaPublicKey};
 #[cfg(feature = "legacy-rsa09")]
 use rsa10::pkcs8::DecodePrivateKey;
-#[cfg(feature = "jwk")]
+#[cfg(all(feature = "legacy-rsa09", feature = "jwk"))]
 use rsa10::pkcs8::DecodePublicKey;
 #[cfg(not(feature = "legacy-rsa09"))]
 use rsa10::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
@@ -64,9 +64,9 @@ pub struct RsaKeyPair {
 
 struct Inner {
     /// Kept for potential signing methods; not currently used.
-    _private: rsa10::RsaPrivateKey,
+    _private: rsa10::PrivateKey,
     #[cfg(feature = "jwk")]
-    public: rsa10::RsaPublicKey,
+    public: rsa10::PublicKey,
     material: Pkcs8SpkiKeyMaterial,
 }
 
@@ -476,16 +476,16 @@ fn load_inner(factory: &Factory, label: &str, spec: RsaSpec, variant: &str) -> A
             .to_string();
 
         #[cfg(feature = "legacy-rsa09")]
-        let private = rsa10::RsaPrivateKey::from_pkcs8_der(&pkcs8_der)
+        let private = rsa10::PrivateKey::from_pkcs8_der(&pkcs8_der)
             .expect("failed to parse V1 RSA private key into rsa 0.10");
         #[cfg(feature = "jwk")]
         #[cfg(feature = "legacy-rsa09")]
-        let public = rsa10::RsaPublicKey::from_public_key_der(&spki_der)
+        let public = rsa10::PublicKey::from_public_key_der(&spki_der)
             .expect("failed to parse V1 RSA public key into rsa 0.10");
         #[cfg(not(feature = "legacy-rsa09"))]
-        let private = rsa10::RsaPrivateKey::new(&mut rng, spec.bits).expect("RSA keygen failed");
+        let private = rsa10::PrivateKey::new(&mut rng, spec.bits).expect("RSA keygen failed");
         #[cfg(not(feature = "legacy-rsa09"))]
-        let public = rsa10::RsaPublicKey::from(&private);
+        let public = rsa10::PublicKey::from(&private);
         #[cfg(not(feature = "legacy-rsa09"))]
         let pkcs8_der_doc = private
             .to_pkcs8_der()

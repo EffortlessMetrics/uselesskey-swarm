@@ -3,6 +3,13 @@
 //! These tests snapshot JWT token shapes produced by deterministic keys
 //! to detect unintended changes in adapter output.
 
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 mod testutil;
 
 use serde::Serialize;

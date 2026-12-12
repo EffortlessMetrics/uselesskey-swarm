@@ -4,6 +4,11 @@ OpenPGP key fixtures for `uselesskey` test suites.
 
 Generates armored and binary OpenPGP key material at runtime via `PgpFactoryExt`, with deterministic derivation support.
 
+The source build pins rPGP to an upstream Git revision that updates its
+RustCrypto dependencies. For typed keys, enable the `native` feature and
+import `SignedPublicKey` or `SignedSecretKey` from `uselesskey_pgp::native`.
+You can also parse the serialized bytes with your own OpenPGP dependency.
+
 ## Example
 
 ```rust

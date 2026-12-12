@@ -11,6 +11,20 @@ use crate::RustlsChainExt;
 #[cfg(feature = "server-config")]
 use crate::RustlsPrivateKeyExt;
 
+// rustls 0.23 exposes automatic selection (including providers enabled by
+// downstream crates) only through its process-default builders. Keep that
+// compatibility path isolated. Explicit providers never consult global state.
+fn default_provider() -> Arc<CryptoProvider> {
+    if let Some(provider) = CryptoProvider::get_default() {
+        return Arc::clone(provider);
+    }
+    #[allow(
+        deprecated,
+        reason = "preserve rustls process-default provider selection"
+    )]
+    Arc::clone(rustls::ClientConfig::builder().crypto_provider())
+}
+
 // ---------------------------------------------------------------------------
 // ServerConfig
 // ---------------------------------------------------------------------------
@@ -31,12 +45,7 @@ pub trait RustlsServerConfigExt {
 #[cfg(all(feature = "x509", feature = "server-config"))]
 impl RustlsServerConfigExt for uselesskey_x509::X509Chain {
     fn server_config_rustls(&self) -> rustls::ServerConfig {
-        let private_key = self.private_key_der_rustls();
-        let cert_chain = self.chain_der_rustls();
-        rustls::ServerConfig::builder()
-            .with_no_client_auth()
-            .with_single_cert(cert_chain, private_key)
-            .expect("valid server config")
+        self.server_config_rustls_with_provider(default_provider())
     }
 
     fn server_config_rustls_with_provider(
@@ -57,12 +66,7 @@ impl RustlsServerConfigExt for uselesskey_x509::X509Chain {
 #[cfg(all(feature = "x509", feature = "server-config"))]
 impl RustlsServerConfigExt for uselesskey_x509::X509Cert {
     fn server_config_rustls(&self) -> rustls::ServerConfig {
-        let private_key = self.private_key_der_rustls();
-        let cert_chain = vec![self.certificate_der_rustls()];
-        rustls::ServerConfig::builder()
-            .with_no_client_auth()
-            .with_single_cert(cert_chain, private_key)
-            .expect("valid server config")
+        self.server_config_rustls_with_provider(default_provider())
     }
 
     fn server_config_rustls_with_provider(
@@ -100,13 +104,7 @@ pub trait RustlsClientConfigExt {
 #[cfg(all(feature = "x509", feature = "client-config"))]
 impl RustlsClientConfigExt for uselesskey_x509::X509Chain {
     fn client_config_rustls(&self) -> rustls::ClientConfig {
-        let mut root_store = rustls::RootCertStore::empty();
-        root_store
-            .add(self.root_certificate_der_rustls())
-            .expect("valid root cert");
-        rustls::ClientConfig::builder()
-            .with_root_certificates(root_store)
-            .with_no_client_auth()
+        self.client_config_rustls_with_provider(default_provider())
     }
 
     fn client_config_rustls_with_provider(
@@ -128,13 +126,7 @@ impl RustlsClientConfigExt for uselesskey_x509::X509Chain {
 #[cfg(all(feature = "x509", feature = "client-config"))]
 impl RustlsClientConfigExt for uselesskey_x509::X509Cert {
     fn client_config_rustls(&self) -> rustls::ClientConfig {
-        let mut root_store = rustls::RootCertStore::empty();
-        root_store
-            .add(self.certificate_der_rustls())
-            .expect("valid root cert");
-        rustls::ClientConfig::builder()
-            .with_root_certificates(root_store)
-            .with_no_client_auth()
+        self.client_config_rustls_with_provider(default_provider())
     }
 
     fn client_config_rustls_with_provider(
@@ -184,22 +176,7 @@ pub trait RustlsMtlsExt {
 #[cfg(all(feature = "x509", feature = "server-config", feature = "client-config"))]
 impl RustlsMtlsExt for uselesskey_x509::X509Chain {
     fn server_config_mtls_rustls(&self) -> rustls::ServerConfig {
-        let mut root_store = rustls::RootCertStore::empty();
-        root_store
-            .add(self.root_certificate_der_rustls())
-            .expect("valid root cert");
-
-        let client_verifier = rustls::server::WebPkiClientVerifier::builder(root_store.into())
-            .build()
-            .expect("valid client verifier");
-
-        let private_key = self.private_key_der_rustls();
-        let cert_chain = self.chain_der_rustls();
-
-        rustls::ServerConfig::builder()
-            .with_client_cert_verifier(client_verifier)
-            .with_single_cert(cert_chain, private_key)
-            .expect("valid mTLS server config")
+        self.server_config_mtls_rustls_with_provider(default_provider())
     }
 
     fn server_config_mtls_rustls_with_provider(
@@ -211,9 +188,12 @@ impl RustlsMtlsExt for uselesskey_x509::X509Chain {
             .add(self.root_certificate_der_rustls())
             .expect("valid root cert");
 
-        let client_verifier = rustls::server::WebPkiClientVerifier::builder(root_store.into())
-            .build()
-            .expect("valid client verifier");
+        let client_verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+            root_store.into(),
+            Arc::clone(&provider),
+        )
+        .build()
+        .expect("valid client verifier");
 
         let private_key = self.private_key_der_rustls();
         let cert_chain = self.chain_der_rustls();
@@ -227,18 +207,7 @@ impl RustlsMtlsExt for uselesskey_x509::X509Chain {
     }
 
     fn client_config_mtls_rustls(&self) -> rustls::ClientConfig {
-        let mut root_store = rustls::RootCertStore::empty();
-        root_store
-            .add(self.root_certificate_der_rustls())
-            .expect("valid root cert");
-
-        let private_key = self.private_key_der_rustls();
-        let cert_chain = self.chain_der_rustls();
-
-        rustls::ClientConfig::builder()
-            .with_root_certificates(root_store)
-            .with_client_auth_cert(cert_chain, private_key)
-            .expect("valid mTLS client config")
+        self.client_config_mtls_rustls_with_provider(default_provider())
     }
 
     fn client_config_mtls_rustls_with_provider(
@@ -281,10 +250,14 @@ mod tests {
             // enabled (e.g. via `--all-features`), another provider may
             // already be set as process-default. Ignore the error — the
             // explicit-provider tests cover the critical paths.
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         });
     }
 
+    #[allow(
+        deprecated,
+        reason = "exercise the ring backend explicitly in compatibility tests"
+    )]
     fn ring_provider() -> Arc<CryptoProvider> {
         Arc::new(rustls::crypto::ring::default_provider())
     }

@@ -108,12 +108,14 @@ tokio = { version = "1.52.3", features = ["macros", "rt-multi-thread"] }
 # RSA internal path uses rsa 0.10.x.
 # Deterministic V1 RSA fixture bytes are preserved via a local compatibility bridge
 # inside uselesskey-rsa.
-# Legacy rsa 0.9 / rand_core 0.6 remains as an explicit upstream island under
-# adapters such as jsonwebtoken and pgp.
-rsa = { version = "0.10.0-rc.18", features = ["sha2"] }
+rsa = { version = "0.10.0", features = ["pkcs1v15"] }
+
+# Keep adapter types on the same RustCrypto versions as the fixtures.
+p256 = { version = "0.14.0", features = ["ecdsa", "pkcs8"] }
+p384 = { version = "0.14.0", features = ["ecdsa", "pkcs8"] }
 
 # Ed25519
-ed25519-dalek = { version = "2.2.0", features = ["pkcs8", "pem", "rand_core"] }
+ed25519-dalek = { version = "3.0.0", features = ["pkcs8", "pem", "rand_core"] }
 pkcs8 = { version = "0.11.0", features = ["pem"] }
 
 # optional JWK helpers
@@ -123,12 +125,14 @@ base64 = "0.23.0"
 toml = "1"
 ciborium = "0.2.2"
 sha2 = "0.11.0"
+hmac = "0.13.0"
 
 # JWT
-jsonwebtoken = { version = "10.4.0", features = ["use_pem", "rust_crypto"] }
+jsonwebtoken = { version = "12.0.0", features = ["use_pem", "rust_crypto"] }
 
-# OpenPGP — legacy upstream island (rsa 0.9 / rand_core 0.6).
-pgp = { version = "0.19.0", default-features = false }
+# The 0.22.1 registry release still depends on vulnerable RustCrypto versions.
+# Use the exact upstream migration until it ships. See the migration notes.
+pgp = { version = "0.22.1", git = "https://github.com/rpgp/rpgp", rev = "4113869140cae807474ce8c1be5a0618c35aeaee", default-features = false }
 
 # TLS
 rustls = { version = "0.23.40", default-features = false, features = ["std", "tls12", "ring"] }

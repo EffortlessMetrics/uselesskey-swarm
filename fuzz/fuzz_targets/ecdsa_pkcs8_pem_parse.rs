@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use libfuzzer_sys::fuzz_target;
 use p256::pkcs8::DecodePrivateKey;
 
-use uselesskey::negative::{corrupt_pem, CorruptPem};
+use uselesskey::negative::{CorruptPem, corrupt_pem};
 use uselesskey::{EcdsaFactoryExt, EcdsaSpec, Factory, Seed};
 
 static GOOD_PEM: OnceLock<String> = OnceLock::new();
@@ -24,7 +24,7 @@ fuzz_target!(|data: &[u8]| {
     let pem = good_pem();
 
     // Choose corruption based on the first byte.
-    let how = match data.get(0).copied().unwrap_or(0) % 5 {
+    let how = match data.first().copied().unwrap_or(0) % 5 {
         0 => CorruptPem::BadHeader,
         1 => CorruptPem::BadFooter,
         2 => CorruptPem::BadBase64,

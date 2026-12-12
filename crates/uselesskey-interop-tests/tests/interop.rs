@@ -6,6 +6,7 @@
 use std::sync::OnceLock;
 
 use uselesskey_core::{Factory, Seed};
+use uselesskey_interop_tests::extract_public_key_from_spki;
 
 static FX: OnceLock<Factory> = OnceLock::new();
 
@@ -15,47 +16,6 @@ fn fx() -> &'static Factory {
             .expect("test seed should always parse");
         Factory::deterministic(seed)
     })
-}
-
-/// Extract the raw public key bytes from a DER-encoded SPKI structure.
-///
-/// SPKI is: `SEQUENCE { SEQUENCE { algorithm }, BIT STRING { public key } }`.
-/// The BIT STRING has a leading byte for unused-bits count (always 0 for
-/// keys), so the raw key bytes start after that byte.
-///
-/// This is intentionally kept simple; it does not validate the full ASN.1
-/// structure because we only feed it known-good output from uselesskey.
-fn extract_public_key_from_spki(spki_der: &[u8]) -> &[u8] {
-    // Walk the outer SEQUENCE tag + length
-    let (_, rest) = skip_tag_and_length(spki_der);
-    // Walk the inner SEQUENCE (algorithmIdentifier) tag + length
-    let (inner_len, rest) = skip_tag_and_length(rest);
-    let rest = &rest[inner_len..];
-    // Now we should be at the BIT STRING
-    assert_eq!(rest[0], 0x03, "expected BIT STRING tag");
-    let (bit_string_len, rest) = skip_tag_and_length(rest);
-    // First byte of BIT STRING content is unused-bits count (should be 0)
-    assert_eq!(rest[0], 0x00, "expected 0 unused bits");
-    &rest[1..bit_string_len]
-}
-
-/// Skip an ASN.1 tag byte and its length encoding. Returns (content_length, rest_of_slice).
-fn skip_tag_and_length(data: &[u8]) -> (usize, &[u8]) {
-    // skip the tag byte
-    let data = &data[1..];
-    if data[0] & 0x80 == 0 {
-        // short form
-        let len = data[0] as usize;
-        (len, &data[1..])
-    } else {
-        // long form
-        let num_bytes = (data[0] & 0x7f) as usize;
-        let mut len: usize = 0;
-        for i in 0..num_bytes {
-            len = (len << 8) | (data[1 + i] as usize);
-        }
-        (len, &data[1 + num_bytes..])
-    }
 }
 
 /// ECDSA P-256: sign with `p256` crate, verify with `ring`.
@@ -175,7 +135,7 @@ mod rsa_rustcrypto_to_ring {
         let keypair = fx.rsa("interop-rsa", RsaSpec::rs256());
 
         // Sign with the rsa crate using PKCS#8 DER
-        let private_key = rsa::RsaPrivateKey::from_pkcs8_der(keypair.private_key_pkcs8_der())
+        let private_key = rsa::PrivateKey::from_pkcs8_der(keypair.private_key_pkcs8_der())
             .expect("valid RSA PKCS#8 DER");
         let signing_key = SigningKey::<Sha256>::new(private_key);
         let message = b"cross-backend RSA interop test";
@@ -196,7 +156,7 @@ mod rsa_rustcrypto_to_ring {
         let fx = fx();
         let keypair = fx.rsa("interop-rsa-tamper", RsaSpec::rs256());
 
-        let private_key = rsa::RsaPrivateKey::from_pkcs8_der(keypair.private_key_pkcs8_der())
+        let private_key = rsa::PrivateKey::from_pkcs8_der(keypair.private_key_pkcs8_der())
             .expect("valid RSA PKCS#8 DER");
         let signing_key = SigningKey::<Sha256>::new(private_key);
         let sig = signing_key.sign(b"original message");

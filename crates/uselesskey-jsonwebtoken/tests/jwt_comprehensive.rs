@@ -8,11 +8,19 @@
 //! - Deterministic key behavior
 //! - Negative test cases
 
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 mod testutil;
 
-use jsonwebtoken::{Algorithm, DecodingKey, Header, Validation, decode, encode, errors::ErrorKind};
+use jsonwebtoken::{Algorithm, Header, Validation, decode, encode, errors::ErrorKind};
 use serde::{Deserialize, Serialize};
 use testutil::fx;
+#[cfg(any(feature = "rsa", feature = "hmac"))]
 use uselesskey_core::{Factory, Seed};
 use uselesskey_jsonwebtoken::JwtKeyExt;
 
@@ -37,6 +45,7 @@ impl TestClaims {
         }
     }
 
+    #[cfg(feature = "ed25519")]
     fn with_custom(mut self, custom: &str) -> Self {
         self.custom = Some(custom.to_string());
         self
@@ -46,6 +55,7 @@ impl TestClaims {
 #[cfg(feature = "rsa")]
 mod rsa_tests {
     use super::*;
+    use jsonwebtoken::DecodingKey;
     use uselesskey_rsa::{RsaFactoryExt, RsaSpec};
 
     #[test]

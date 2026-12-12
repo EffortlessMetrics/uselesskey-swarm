@@ -7,7 +7,14 @@
 //! crate; the implementation was folded into `uselesskey-rustls` in v0.7.2
 //! (#598) and the published-internal shim was removed in v0.8.0.
 
-use rustls_pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+#[cfg(any(
+    feature = "x509",
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519"
+))]
+use rustls_pki_types::PrivatePkcs8KeyDer;
+use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 
 /// Extension trait to convert uselesskey fixtures into `PrivateKeyDer`.
 ///

@@ -1,14 +1,19 @@
 use std::fmt;
 use std::sync::Arc;
 
-use pgp::composed::{
-    EncryptionCaps, KeyType, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey,
+use pgp::composed::{SignedKeyDetails, SignedPublicKey, SignedSecretKey};
+use pgp::crypto::public_key::PublicKeyAlgorithm;
+use pgp::packet::{
+    Features, KeyFlags, PublicKey, SecretKey, SignatureConfig, SignatureType, Subpacket,
+    SubpacketData, UserId,
 };
-use pgp::packet::{SignatureConfig, Subpacket, SubpacketData};
 use pgp::ser::Serialize;
-use pgp::types::{KeyDetails, Password, Tag, Timestamp};
+use pgp::types::{
+    KeyDetails, KeyVersion, Password, PlainSecretParams, PublicParams, SecretParams, SigningKey,
+    Tag, Timestamp,
+};
 use rand_chacha::ChaCha20Rng;
-use rand_core::SeedableRng;
+use rand_chacha::rand_core::{RngCore, SeedableRng};
 use uselesskey_core::negative::{
     CorruptPem, corrupt_der_deterministic, corrupt_pem, corrupt_pem_deterministic, truncate_der,
 };
@@ -172,27 +177,10 @@ fn load_inner(factory: &Factory, label: &str, spec: PgpSpec, variant: &str) -> A
     let spec_bytes = spec.stable_bytes();
 
     factory.get_or_init(DOMAIN_PGP_KEYPAIR, label, &spec_bytes, variant, |seed| {
-        let mut rng = ChaCha20Rng::from_seed(*seed.bytes());
         let user_id = build_user_id(label);
-        let creation_time = deterministic_creation_time(seed.bytes());
-
-        let mut key_params = SecretKeyParamsBuilder::default();
-        key_params
-            .key_type(spec_to_key_type(spec))
-            .created_at(creation_time)
-            .can_certify(true)
-            .can_sign(true)
-            .can_encrypt(EncryptionCaps::None)
-            .primary_user_id(user_id.clone());
-
-        let secret_key_params = key_params
-            .build()
-            .expect("failed to build OpenPGP secret key params");
-
-        let mut secret_key = secret_key_params
-            .generate(&mut rng)
+        let secret_key = generate_key(*seed.bytes(), spec, &user_id)
+            .map_err(|_| spec.kind_name())
             .expect("OpenPGP key generation failed");
-        let _ = replace_primary_user_signature_time(&mut secret_key, creation_time);
         let public_key = SignedPublicKey::from(secret_key.clone());
 
         let mut private_binary = Vec::new();
@@ -231,67 +219,113 @@ fn deterministic_creation_time(seed: &[u8; 32]) -> Timestamp {
     Timestamp::from_secs(EPOCH_2020_01_01 + offset)
 }
 
-fn replace_primary_user_signature_time(
-    secret_key: &mut SignedSecretKey,
-    creation_time: Timestamp,
-) -> bool {
-    let (user_id, mut config) = {
-        let Some(user) = secret_key.details.users.first() else {
-            return false;
-        };
-        let Some(signature) = user.signatures.first() else {
-            return false;
-        };
-        let Some(config) = signature.config() else {
-            return false;
-        };
-
-        (user.id.clone(), config.clone())
-    };
-
-    if !replace_signature_creation_time(&mut config, creation_time) {
-        return false;
-    }
-    let Ok(signature) = config.sign_certification(
-        &secret_key.primary_key,
-        &secret_key.primary_key.public_key(),
-        &Password::empty(),
-        Tag::UserId,
-        &user_id,
-    ) else {
-        return false;
-    };
-
-    let Some(user) = secret_key.details.users.first_mut() else {
-        return false;
-    };
-    user.signatures = vec![signature];
-
-    true
-}
-
-fn replace_signature_creation_time(config: &mut SignatureConfig, creation_time: Timestamp) -> bool {
-    for subpacket in &mut config.hashed_subpackets {
-        if matches!(subpacket.data, SubpacketData::SignatureCreationTime(_)) {
-            let Ok(replacement) =
-                Subpacket::regular(SubpacketData::SignatureCreationTime(creation_time))
-            else {
-                return false;
-            };
-            *subpacket = replacement;
-            return true;
+// rPGP's V4 builder consumed a 16-byte IV and 8-byte salt before keygen,
+// even on unencrypted keys. Preserve that stream position for V1 fixtures.
+fn generate_key(
+    seed: [u8; 32],
+    spec: PgpSpec,
+    user_id: &str,
+) -> Result<SignedSecretKey, Box<dyn std::error::Error>> {
+    let mut rng = ChaCha20Rng::from_seed(seed);
+    rng.set_word_pos((16 + 8) / 4);
+    let creation_time = deterministic_creation_time(&seed);
+    let (algorithm, public, secret) = match spec {
+        PgpSpec::Ed25519 => {
+            use pgp::crypto::ed25519;
+            let mut bytes = [0; 32];
+            rng.fill_bytes(&mut bytes);
+            let key = ed25519::SecretKey::try_from_bytes(bytes, ed25519::Mode::Ed25519)?;
+            (
+                PublicKeyAlgorithm::Ed25519,
+                PublicParams::Ed25519((&key).into()),
+                PlainSecretParams::Ed25519(key),
+            )
         }
-    }
-
-    false
+        PgpSpec::Rsa2048 | PgpSpec::Rsa3072 => {
+            let bits = if spec == PgpSpec::Rsa2048 { 2048 } else { 3072 };
+            let key = rsa09::RsaPrivateKey::new(&mut rng, bits)?;
+            let (public, secret) = rsa_params(&key)?;
+            (PublicKeyAlgorithm::RSA, public, secret)
+        }
+    };
+    let public = PublicKey::new(KeyVersion::V4, algorithm, creation_time, None, public)?;
+    let primary = SecretKey::new(public, SecretParams::Plain(secret))?;
+    let user = UserId::from_str(Default::default(), user_id)?;
+    let signature = certify_user(&primary, &user, creation_time)?;
+    let details = SignedKeyDetails::new(vec![], vec![], vec![user.into_signed(signature)], vec![]);
+    Ok(SignedSecretKey::new(primary, details, vec![], vec![]))
 }
 
-fn spec_to_key_type(spec: PgpSpec) -> KeyType {
-    match spec {
-        PgpSpec::Rsa2048 => KeyType::Rsa(2048),
-        PgpSpec::Rsa3072 => KeyType::Rsa(3072),
-        PgpSpec::Ed25519 => KeyType::Ed25519,
+// Keep the V1 prime search independent of rPGP's native RSA version. The
+// registry and Git builds both accept RFC 9580 RSA multiprecision integers.
+fn rsa_params(
+    key: &rsa09::RsaPrivateKey,
+) -> Result<(PublicParams, PlainSecretParams), Box<dyn std::error::Error>> {
+    use num_bigint_dig::ModInverse;
+    use pgp::types::{Mpi, RsaPublicParams};
+    use rsa09::traits::{PrivateKeyParts, PublicKeyParts};
+
+    let mut encoded = Vec::new();
+    for part in [key.n(), key.e()] {
+        Mpi::from_slice(&part.to_bytes_be()).to_writer(&mut encoded)?;
     }
+    let public = PublicParams::RSA(RsaPublicParams::try_from_reader(encoded.as_slice())?);
+
+    let [p, q] = key.primes() else {
+        return Err("OpenPGP requires two RSA primes".into());
+    };
+    // OpenPGP uses p⁻¹ mod q, the reverse of the PKCS#1 coefficient.
+    let u = p
+        .mod_inverse(q)
+        .and_then(|value| value.to_biguint())
+        .ok_or("invalid RSA prime pair")?;
+    encoded.clear();
+    for part in [key.d(), p, q, &u] {
+        Mpi::from_slice(&part.to_bytes_be()).to_writer(&mut encoded)?;
+    }
+    let secret = PlainSecretParams::try_from_reader_no_checksum(
+        encoded.as_slice(),
+        KeyVersion::V4,
+        PublicKeyAlgorithm::RSA,
+        &public,
+    )?;
+    Ok((public, secret))
+}
+
+// The ordering and values of the V4 self-signature subpackets are part of
+// the fixture format. Sign once with the derived timestamp, without reading
+// the wall clock or relying on a best-effort rewrite of a generated signature.
+fn certify_user(
+    key: &SecretKey,
+    user: &UserId,
+    created: Timestamp,
+) -> pgp::errors::Result<pgp::packet::Signature> {
+    let mut flags = KeyFlags::default();
+    flags.set_certify(true);
+    flags.set_sign(true);
+    let mut features = Features::default();
+    features.set_seipd_v1(true);
+    let mut config =
+        SignatureConfig::v4(SignatureType::CertPositive, key.algorithm(), key.hash_alg());
+    config.hashed_subpackets = vec![
+        Subpacket::regular(SubpacketData::SignatureCreationTime(created))?,
+        Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))?,
+        Subpacket::regular(SubpacketData::KeyFlags(flags))?,
+        Subpacket::regular(SubpacketData::Features(features))?,
+        Subpacket::regular(SubpacketData::PreferredSymmetricAlgorithms(
+            Default::default(),
+        ))?,
+        Subpacket::regular(SubpacketData::PreferredHashAlgorithms(Default::default()))?,
+        Subpacket::regular(SubpacketData::PreferredCompressionAlgorithms(
+            Default::default(),
+        ))?,
+        Subpacket::regular(SubpacketData::PreferredAeadAlgorithms(Default::default()))?,
+        Subpacket::regular(SubpacketData::IsPrimary(true))?,
+    ];
+    config.unhashed_subpackets = vec![Subpacket::regular(SubpacketData::IssuerKeyId(
+        key.legacy_key_id(),
+    ))?];
+    config.sign_certification(key, key.public_key(), &Password::empty(), Tag::UserId, user)
 }
 
 fn build_user_id(label: &str) -> String {
@@ -341,25 +375,18 @@ mod tests {
     }
 
     #[test]
-    fn signature_time_normalization_handles_missing_creation_time() -> TestResult<()> {
-        let key = Factory::random().pgp("missing-signature-time", PgpSpec::ed25519());
-        let secret = require_ok(
-            SignedSecretKey::from_bytes(Cursor::new(key.private_key_binary())),
-            "parse generated private key",
-        )?;
-        let user = require_some(secret.details.users.first(), "generated key user")?;
-        let signature = require_some(user.signatures.first(), "generated user signature")?;
-        let mut config = require_some(signature.config(), "generated signature config")?.clone();
-        config
-            .hashed_subpackets
-            .retain(|subpacket| !matches!(subpacket.data, SubpacketData::SignatureCreationTime(_)));
-
-        if replace_signature_creation_time(&mut config, Timestamp::from_secs(1_600_000_000)) {
-            return Err(uselesskey_test_support::TestError(
-                "normalization reported success without a creation-time subpacket".to_string(),
-            ));
+    fn primary_signature_has_the_derived_key_timestamp() -> TestResult<()> {
+        for spec in [PgpSpec::ed25519(), PgpSpec::rsa_2048(), PgpSpec::rsa_3072()] {
+            let key = Factory::deterministic_from_str("signature-time").pgp("issuer", spec);
+            let secret = require_ok(
+                SignedSecretKey::from_bytes(Cursor::new(key.private_key_binary())),
+                "parse generated private key",
+            )?;
+            require_ok(secret.verify_bindings(), "verify self-signature")?;
+            let user = require_some(secret.details.users.first(), "generated key user")?;
+            let signature = require_some(user.signatures.first(), "generated user signature")?;
+            assert_eq!(signature.created(), Some(secret.primary_key.created_at()));
         }
-
         Ok(())
     }
 

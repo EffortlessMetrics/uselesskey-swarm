@@ -47,13 +47,13 @@ mod rsa_pem_der {
     }
 
     #[test]
-    fn pem_parseable_by_rustcrypto() {
+    fn pem_parseable_by_rustcrypto() -> Result<(), Box<dyn std::error::Error>> {
         let kp = fx().rsa("pem-rsa-rc", RsaSpec::rs256());
         let pem = kp.private_key_pkcs8_pem();
 
         use rsa::pkcs8::DecodePrivateKey;
-        let _priv_key =
-            rsa::RsaPrivateKey::from_pkcs8_pem(pem).expect("rustcrypto should parse RSA PEM");
+        let _priv_key = rsa::PrivateKey::from_pkcs8_pem(pem)?;
+        Ok(())
     }
 
     #[test]

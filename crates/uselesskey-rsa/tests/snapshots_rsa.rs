@@ -30,6 +30,17 @@ struct RsaCorruptSnapshot {
     differs_from_original: bool,
 }
 
+// The generators choose different primes for the same seed. This can change
+// the number of leading sign bytes in the DER integers. Keep the original
+// V1 snapshots and check exact sizes independently for the 0.10 generator.
+fn generator_settings() -> insta::Settings {
+    let mut settings = insta::Settings::clone_current();
+    if !cfg!(feature = "legacy-rsa09") {
+        settings.set_snapshot_suffix("rsa10");
+    }
+    settings
+}
+
 #[test]
 fn snapshot_rsa_2048_pem_shape() {
     let fx = fx();
@@ -53,6 +64,7 @@ fn snapshot_rsa_2048_pem_shape() {
         public_der_len: kp.public_key_spki_der().len(),
     };
 
+    let _settings = generator_settings().bind_to_scope();
     insta::assert_yaml_snapshot!("rsa_2048_pem_shape", result);
 }
 
@@ -79,6 +91,7 @@ fn snapshot_rsa_4096_pem_shape() {
         public_der_len: kp.public_key_spki_der().len(),
     };
 
+    let _settings = generator_settings().bind_to_scope();
     insta::assert_yaml_snapshot!("rsa_4096_pem_shape", result);
 }
 
@@ -142,5 +155,6 @@ fn snapshot_rsa_key_sizes() {
         })
         .collect();
 
+    let _settings = generator_settings().bind_to_scope();
     insta::assert_yaml_snapshot!("rsa_key_sizes", sizes);
 }

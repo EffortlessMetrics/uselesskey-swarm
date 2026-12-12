@@ -2,7 +2,9 @@
 
 use libfuzzer_sys::fuzz_target;
 
-use uselesskey_x509::{ChainNegative, ChainSpec, KeyUsage, NotBeforeOffset, X509Negative, X509Spec};
+use uselesskey_x509::{
+    ChainNegative, ChainSpec, KeyUsage, NotBeforeOffset, X509Negative, X509Spec,
+};
 
 /// Build an ASCII-safe label from fuzz bytes.
 fn ascii_label(bytes: &[u8]) -> String {
@@ -30,12 +32,12 @@ fuzz_target!(|data: &[u8]| {
         1 => 2048,
         _ => 4096,
     };
-    let not_before = if data[4] % 2 == 0 {
+    let not_before = if data[4].is_multiple_of(2) {
         NotBeforeOffset::DaysAgo(u32::from(data[4]))
     } else {
         NotBeforeOffset::DaysFromNow(u32::from(data[4]))
     };
-    let key_usage = if data[5] % 2 == 0 {
+    let key_usage = if data[5].is_multiple_of(2) {
         KeyUsage::leaf()
     } else {
         KeyUsage::ca()
@@ -46,7 +48,7 @@ fuzz_target!(|data: &[u8]| {
         .with_rsa_bits(rsa_bits)
         .with_not_before(not_before)
         .with_key_usage(key_usage)
-        .with_is_ca(data[5] % 4 == 0)
+        .with_is_ca(data[5].is_multiple_of(4))
         .with_sans(vec![host.clone(), format!("*.{host}")]);
 
     // Apply every X509Negative variant and verify panic-freedom.
@@ -69,8 +71,8 @@ fuzz_target!(|data: &[u8]| {
     // Build ChainSpec with fuzz-driven parameters.
     let chain = ChainSpec::new(&host)
         .with_sans(vec![host.clone()])
-        .with_root_cn(&format!("Root-{host}"))
-        .with_intermediate_cn(&format!("Inter-{host}"))
+        .with_root_cn(format!("Root-{host}"))
+        .with_intermediate_cn(format!("Inter-{host}"))
         .with_rsa_bits(rsa_bits)
         .with_root_validity_days(validity_days * 2)
         .with_intermediate_validity_days(validity_days)

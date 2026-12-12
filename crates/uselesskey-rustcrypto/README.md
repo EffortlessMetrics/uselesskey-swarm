@@ -8,7 +8,7 @@ Converts fixture key material into native RustCrypto types (`rsa`, `p256`/`p384`
 
 | Feature | Description |
 |---------|-------------|
-| `rsa` | `rsa::RsaPrivateKey` / `rsa::RsaPublicKey` adapters |
+| `rsa` | `rsa::PrivateKey` / `rsa::PublicKey` adapters |
 | `ecdsa` | P-256 and P-384 signing/verifying key adapters |
 | `ed25519` | `ed25519_dalek::SigningKey` / `VerifyingKey` adapters |
 | `hmac` | `hmac::Hmac<Sha256/Sha384/Sha512>` adapters |
@@ -16,8 +16,19 @@ Converts fixture key material into native RustCrypto types (`rsa`, `p256`/`p384`
 
 ## Example
 
+For a path dependency on this checkout, use
+`rsa = { version = "0.10", features = ["pkcs1v15"] }`. Other native types
+come from `p256` and `p384` 0.14, `ed25519-dalek` 3, and `hmac` 0.13.
+
+The **published 0.9.1** crates below require a pre-release of `rsa` that
+still provides the `sha2` feature. The signing example works with either
+set of matching dependencies.
+
 ```toml
 [dev-dependencies]
+uselesskey-core = "0.9.1"
+uselesskey-rsa = "0.9.1"
+rsa = { version = "=0.10.0-rc.19", features = ["sha2"] }
 uselesskey-rustcrypto = { version = "0.9.1", features = ["rsa"] }
 ```
 

@@ -9,6 +9,7 @@
 use std::sync::OnceLock;
 
 use uselesskey_core::{Factory, Seed};
+use uselesskey_interop_tests::extract_public_key_from_spki;
 
 static FX: OnceLock<Factory> = OnceLock::new();
 
@@ -18,35 +19,6 @@ fn fx() -> &'static Factory {
             .expect("test seed should always parse");
         Factory::deterministic(seed)
     })
-}
-
-// =========================================================================
-// ASN.1 helpers
-// =========================================================================
-
-fn extract_public_key_from_spki(spki_der: &[u8]) -> &[u8] {
-    let (_, rest) = skip_tag_and_length(spki_der);
-    let (inner_len, rest) = skip_tag_and_length(rest);
-    let rest = &rest[inner_len..];
-    assert_eq!(rest[0], 0x03, "expected BIT STRING tag");
-    let (bit_string_len, rest) = skip_tag_and_length(rest);
-    assert_eq!(rest[0], 0x00, "expected 0 unused bits");
-    &rest[1..bit_string_len]
-}
-
-fn skip_tag_and_length(data: &[u8]) -> (usize, &[u8]) {
-    let data = &data[1..];
-    if data[0] & 0x80 == 0 {
-        let len = data[0] as usize;
-        (len, &data[1..])
-    } else {
-        let num_bytes = (data[0] & 0x7f) as usize;
-        let mut len: usize = 0;
-        for i in 0..num_bytes {
-            len = (len << 8) | (data[1 + i] as usize);
-        }
-        (len, &data[1 + num_bytes..])
-    }
 }
 
 // =========================================================================

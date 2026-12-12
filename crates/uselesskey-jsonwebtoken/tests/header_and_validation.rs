@@ -11,16 +11,26 @@
 //! All assertions use `uselesskey_test_support` so the file adds no new
 //! panic-family debt.
 
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 mod testutil;
 
+#[cfg(feature = "hmac")]
+use jsonwebtoken::errors::{Error, ErrorKind, Result as JwtResult};
 use jsonwebtoken::{
     Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, decode_header, encode,
-    errors::{Error, ErrorKind, Result as JwtResult},
 };
 use serde::{Deserialize, Serialize};
 use testutil::fx;
 use uselesskey_jsonwebtoken::JwtKeyExt;
-use uselesskey_test_support::{TestError, TestResult, ensure, ensure_eq, require_ok};
+#[cfg(feature = "hmac")]
+use uselesskey_test_support::{TestError, ensure};
+use uselesskey_test_support::{TestResult, ensure_eq, require_ok};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 struct Claims {
@@ -41,6 +51,7 @@ fn base_claims() -> Claims {
     }
 }
 
+#[cfg(feature = "hmac")]
 fn expect_err<T: std::fmt::Debug>(result: JwtResult<T>, ctx: &str) -> TestResult<Error> {
     match result {
         Ok(value) => Err(TestError(format!(
@@ -56,10 +67,6 @@ fn expect_err<T: std::fmt::Debug>(result: JwtResult<T>, ctx: &str) -> TestResult
 /// then `decode_header` (which must surface kid + alg + typ without
 /// touching the signature), and finally `decode` (which must preserve
 /// the same fields on the returned `TokenData`).
-#[allow(
-    dead_code,
-    reason = "shared feature-gated test helper is unused when no algorithm features are enabled"
-)]
 fn assert_kid_round_trip(
     alg: Algorithm,
     kid: &str,

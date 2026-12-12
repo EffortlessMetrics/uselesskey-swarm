@@ -64,18 +64,33 @@ cargo run -p uselesskey-cli -- export k8s \
   --bundle-dir target/uselesskey-bundle \
   --name uselesskey-fixtures \
   --namespace tests \
-  --out target/uselesskey-bundle/secret.yaml
+  --out target/uselesskey-exports/secret.yaml
 
 cargo run -p uselesskey-cli -- export vault-kv-json \
   --bundle-dir target/uselesskey-bundle \
-  --out target/uselesskey-bundle/kv-v2.json
+  --out target/uselesskey-exports/kv-v2.json
 ```
+
+For this checkout, choose a new or empty output directory. An identical rerun
+leaves the files untouched. If the seed, label, format, profile, or contents
+change, choose another `--out` directory. Keep exports and audit reports
+outside the bundle. Generation never removes unrelated files.
+
+New directories are staged beside the destination and renamed into place.
+For an existing empty directory, files are created individually without
+replacement, with `manifest.json` last. Interruption can leave incomplete
+files there. Audit rejects a missing manifest. Use a fresh output path for
+a retry. This workflow makes no promise of atomic replacement across
+platforms or crash durability.
 
 `verify-bundle` reloads `manifest.json`, regenerates the expected artifacts from
 the recorded seed/label/format/profile, and fails if any file or manifest
 metadata is missing or changed. Bundles also include deterministic
 `receipts/materialization.json` and `receipts/audit-surface.json` metadata files;
-`verify-bundle` regenerates those receipts and fails on drift.
+`verify-bundle` regenerates those receipts and fails on drift. Verification,
+inspection, and export cover the listed files. Use `audit-bundle` to check
+the directory for additional files and links. Bundle entry names must be
+valid UTF-8 and contain no control characters or literal backslashes.
 The older `--path target/uselesskey-bundle` and `--bundle-dir
 target/uselesskey-bundle` forms remain supported for existing scripts.
 

@@ -151,9 +151,8 @@ impl WebhookFixture {
 
     /// Produce a malformed-canonical-payload variant for canonicalization tests.
     ///
-    /// The body is signed as-is but cannot be parsed as canonical JSON, so a
-    /// verifier that canonicalizes the request before checking the digest
-    /// rejects at the canonicalization step.
+    /// Verify the signature over the raw body first. The signature should
+    /// pass, then the application should reject the malformed JSON.
     pub fn near_miss_malformed_canonical_payload(&self) -> NearMissWebhookFixture {
         let malformed = malformed_canonical_payload(&self.payload);
         let mut f = build_near_miss(self.profile, self.secret.clone(), malformed, self.timestamp);

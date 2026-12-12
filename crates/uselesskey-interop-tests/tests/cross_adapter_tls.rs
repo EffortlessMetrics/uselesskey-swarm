@@ -5,6 +5,9 @@
 
 #![cfg(feature = "cross-tls")]
 
+#[cfg(feature = "cross-tls")]
+mod support;
+
 use std::sync::{Arc, OnceLock};
 
 use uselesskey_core::{Factory, Seed};
@@ -77,9 +80,7 @@ mod ring_provider {
     use uselesskey_ed25519::{Ed25519FactoryExt, Ed25519Spec};
     use uselesskey_rsa::{RsaFactoryExt, RsaSpec};
 
-    fn ring_provider() -> Arc<rustls::crypto::CryptoProvider> {
-        Arc::new(rustls::crypto::ring::default_provider())
-    }
+    use crate::support::ring_provider;
 
     #[test]
     fn tls_handshake_chain() {

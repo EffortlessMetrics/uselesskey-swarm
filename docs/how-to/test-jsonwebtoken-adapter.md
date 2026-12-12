@@ -6,6 +6,9 @@ RSA or HMAC fixture material without committing PEM files or shared secrets.
 
 ## Copy this
 
+This example targets the published `0.9.1` adapter. For a path dependency on
+the current checkout, use [the native adapter migration guide](upgrade-crypto-adapters.md).
+
 ```toml
 [dev-dependencies]
 jsonwebtoken = { version = "10", features = ["use_pem", "rust_crypto"] }

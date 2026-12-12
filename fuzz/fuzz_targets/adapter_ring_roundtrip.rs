@@ -3,10 +3,8 @@
 use arbitrary::Arbitrary;
 use libfuzzer_sys::fuzz_target;
 
-use uselesskey::{
-    EcdsaFactoryExt, EcdsaSpec, Ed25519FactoryExt, Ed25519Spec, Factory, Seed,
-};
 use ring::signature::KeyPair;
+use uselesskey::{EcdsaFactoryExt, EcdsaSpec, Ed25519FactoryExt, Ed25519Spec, Factory, Seed};
 use uselesskey_ring::{RingEcdsaKeyPairExt, RingEd25519KeyPairExt};
 
 #[derive(Arbitrary, Debug)]

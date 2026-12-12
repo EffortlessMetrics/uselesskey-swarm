@@ -6,6 +6,8 @@
 //! - Cross-factory deterministic verification (sign factory1, verify factory2)
 //! - Signature stability for deterministic Ed25519
 
+#![cfg(any(feature = "rsa", feature = "ecdsa", feature = "ed25519"))]
+
 mod testutil;
 
 use testutil::fx;

@@ -5,6 +5,9 @@ public keys, rejects malformed PGP blocks, or checks key identity through
 fingerprints and user IDs. You need realistic PGP-shaped material without
 checking generated key blocks into the repository.
 
+For the source checkout's pinned parser and deterministic timestamp behavior,
+see the [native adapter migration guide](upgrade-crypto-adapters.md).
+
 The `uselesskey-pgp` crate provides Ed25519, RSA-2048, and RSA-3072 OpenPGP key
 fixtures in armored and binary forms. A copyable downstream-style test crate
 lives at

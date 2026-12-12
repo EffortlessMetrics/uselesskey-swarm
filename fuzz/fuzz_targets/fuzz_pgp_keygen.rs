@@ -29,16 +29,21 @@ fuzz_target!(|input: PgpInput| {
 
     // Armored outputs must have correct envelopes
     assert!(
-        kp.private_key_armored().contains("BEGIN PGP PRIVATE KEY BLOCK"),
+        kp.private_key_armored()
+            .contains("BEGIN PGP PRIVATE KEY BLOCK"),
         "bad private armor header"
     );
     assert!(
-        kp.public_key_armored().contains("BEGIN PGP PUBLIC KEY BLOCK"),
+        kp.public_key_armored()
+            .contains("BEGIN PGP PUBLIC KEY BLOCK"),
         "bad public armor header"
     );
 
     // Fingerprint must be non-empty
-    assert!(!kp.fingerprint().is_empty(), "fingerprint must be non-empty");
+    assert!(
+        !kp.fingerprint().is_empty(),
+        "fingerprint must be non-empty"
+    );
 
     // Binary outputs must be non-empty
     assert!(!kp.private_key_binary().is_empty());

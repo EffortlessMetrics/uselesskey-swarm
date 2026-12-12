@@ -1,4 +1,7 @@
-use sha2::{Digest, Sha256, Sha384, Sha512};
+#![cfg(test)]
+
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::{Sha256, Sha384, Sha512};
 use uselesskey_core::Factory;
 use uselesskey_hmac::{HmacFactoryExt, HmacSecret, HmacSpec};
 
@@ -20,32 +23,31 @@ fn hmac_fixtures_exercise_secret_lengths_and_algorithm_paths() {
 }
 
 #[test]
-fn hmac_fixtures_drive_positive_and_negative_signature_policy() {
+fn hmac_fixtures_drive_positive_and_negative_signature_policy() -> Result<(), &'static str> {
+    check_tags::<Hmac<Sha256>, Hmac<Sha512>>(HmacSpec::hs256())?;
+    check_tags::<Hmac<Sha384>, Hmac<Sha256>>(HmacSpec::hs384())?;
+    check_tags::<Hmac<Sha512>, Hmac<Sha384>>(HmacSpec::hs512())
+}
+
+fn check_tags<M: KeyInit + Mac, Other: KeyInit + Mac>(spec: HmacSpec) -> Result<(), &'static str> {
     let fx = Factory::deterministic_from_str("external-hmac-policy-validation");
-    let secret = fx.hmac("webhook-shared-secret", HmacSpec::hs256());
+    let secret = fx.hmac("webhook-shared-secret", spec);
+    let wrong_secret = fx.hmac("other-webhook-secret", spec);
     let message = br#"{"event":"invoice.paid","id":"evt_test"}"#;
-    let signature = fixture_signature_for_policy_test(&secret, message);
+    let tampered = br#"{"event":"invoice.voided","id":"evt_test"}"#;
+    let tag = mac::<M>(&secret, message)?.finalize().into_bytes();
 
-    assert!(verify_fixture_signature(&secret, message, &signature));
-    assert!(!verify_fixture_signature(
-        &secret,
-        br#"{"event":"invoice.voided","id":"evt_test"}"#,
-        &signature
-    ));
-
-    let wrong_secret = fx.hmac("other-webhook-secret", HmacSpec::hs256());
-    assert!(!verify_fixture_signature(
-        &wrong_secret,
-        message,
-        &signature
-    ));
-
-    let wrong_algorithm = fx.hmac("webhook-shared-secret", HmacSpec::hs512());
-    assert!(!verify_fixture_signature(
-        &wrong_algorithm,
-        message,
-        &signature
-    ));
+    assert!(mac::<M>(&secret, message)?.verify_slice(&tag).is_ok());
+    assert!(mac::<M>(&secret, tampered)?.verify_slice(&tag).is_err());
+    assert!(
+        mac::<M>(&wrong_secret, message)?
+            .verify_slice(&tag)
+            .is_err()
+    );
+    // Change only the algorithm. Generating a different fixture would also
+    // change the secret, so it wouldn't isolate this failure.
+    assert!(mac::<Other>(&secret, message)?.verify_slice(&tag).is_err());
+    Ok(())
 }
 
 #[test]
@@ -59,32 +61,8 @@ fn hmac_fixture_debug_output_omits_secret_material() {
     assert!(!debug.contains(&format!("{:?}", secret.secret_bytes())));
 }
 
-fn verify_fixture_signature(secret: &HmacSecret, message: &[u8], expected: &[u8]) -> bool {
-    fixture_signature_for_policy_test(secret, message) == expected
-}
-
-fn fixture_signature_for_policy_test(secret: &HmacSecret, message: &[u8]) -> Vec<u8> {
-    match secret.spec() {
-        HmacSpec::Hs256 => {
-            let mut digest = Sha256::new();
-            digest.update(secret.spec().alg_name().as_bytes());
-            digest.update(secret.secret_bytes());
-            digest.update(message);
-            digest.finalize().to_vec()
-        }
-        HmacSpec::Hs384 => {
-            let mut digest = Sha384::new();
-            digest.update(secret.spec().alg_name().as_bytes());
-            digest.update(secret.secret_bytes());
-            digest.update(message);
-            digest.finalize().to_vec()
-        }
-        HmacSpec::Hs512 => {
-            let mut digest = Sha512::new();
-            digest.update(secret.spec().alg_name().as_bytes());
-            digest.update(secret.secret_bytes());
-            digest.update(message);
-            digest.finalize().to_vec()
-        }
-    }
+fn mac<M: KeyInit + Mac>(secret: &HmacSecret, message: &[u8]) -> Result<M, &'static str> {
+    let mut mac = M::new_from_slice(secret.secret_bytes()).map_err(|_| "invalid HMAC key")?;
+    mac.update(message);
+    Ok(mac)
 }

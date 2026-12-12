@@ -7,6 +7,8 @@
 //! - Hostname mismatch chain builds tonic configs
 //! - CRL availability through negative chains
 
+#![cfg(feature = "x509")]
+
 mod testutil;
 
 use testutil::fx;

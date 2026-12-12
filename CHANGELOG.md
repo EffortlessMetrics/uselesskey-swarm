@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- The native adapters now use `jsonwebtoken` 12, `ed25519-dalek` 3,
+  `p256` and `p384` 0.14, `rsa` 0.10, `ssh-key` 0.7, and a pinned upstream
+  rPGP revision. See the [migration guide](docs/how-to/upgrade-crypto-adapters.md)
+  for Cargo settings, fixture compatibility, and the OpenPGP release constraint.
 - The next pre-1.0 minor release will add `NearMissSignature` and
   `MalformedCanonicalPayload` to the public `NearMissScenario` enum and make
   that enum non-exhaustive. Downstream matches must include a wildcard arm;
@@ -31,6 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Updated both lockfiles to remove the affected versions of `crypto-bigint`
+  and `curve25519-dalek`. SSH and OpenPGP retain V1 RSA fixture generation.
+  OpenPGP self-signatures now use the derived creation time directly.
+- Updated `rand` 0.9 and `rustix` in the workspace lockfile for
+  RUSTSEC-2026-0097 and RUSTSEC-2026-0486. The Hyper update removes
+  the unmaintained `pin-utils` dependency.
 - `uselesskey-ecdsa` now depends on the released `p256` 0.14, `p384` 0.14, and
   `elliptic-curve` 0.14 instead of the `0.14.0-rc.*` pre-releases. Generated
   P-256 and P-384 fixtures are byte-identical, so deterministic identity is
@@ -38,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `TryJwtKeyExt` lets callers propagate JWT key construction errors.
+  `Factory::get_or_try_init` caches successful initializations and lets later
+  calls retry after an error, including failed X.509 chain generation.
 - Added `uselesskey --version` so installed users can confirm which CLI build
   they have without running `uselesskey doctor`.
 - Added a guard test that fails when any visible CLI command or argument ships
@@ -46,13 +59,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documented every previously blank CLI flag and positional in `--help`, and
   gave `uselesskey export k8s` and `uselesskey export vault-kv-json` command
   descriptions.
-- Refreshed the resolved versions of the non-cryptographic dependencies in
-  `Cargo.lock`: `regex` to 1.13.1, `http` to 1.5.0, `insta` to 1.48.0, and
-  `chrono` to 0.4.45. No manifest version requirements change. The
-  release-candidate elliptic-curve stack is deliberately left alone.
+- Updated `regex` to 1.13.1, `http` to 1.5.0 and `insta` to 1.48.0 in
+  `Cargo.lock`. The workspace now uses `jiff` for xtask timestamps.
 
 ### Fixed
 
+- The CLI reuses an identical bundle and refuses to overwrite a conflicting
+  destination. Use a fresh `--out` path when changing the recipe. Newly
+  created bundles are staged before publication. Bundle audits reject names
+  that could be confused with other files when converted to manifest paths.
+- The AWS-LC adapter's native tests now compile with individual algorithm
+  features. Linux builds no longer probe for a Windows assembler.
+- Rustls, Tonic and RSA adapter tests follow the selected key and TLS
+  features. CLI tests that invoke the executable require `generate`.
+- The full BDD run now executes the empty and escaped label scenarios and
+  fails if any steps are skipped. RSA snapshot tests check each generator's
+  exact encoding lengths independently.
+- The packaging preflight now stages all public crates together so that
+  Cargo checks the local sibling versions against the workspace lockfile.
+- `cargo xtask pr-lite` uses nightly for the fuzz build, matching the
+  sanitizer requirements of the full CI run.
+- The adoption smoke test requires a passing test in every external Cargo
+  project and checks the CLI webhook bundle with a separate verifier.
 - X.509 chain generation reports unsupported key sizes, unencodable dates,
   and signing failures through `try_x509_chain` and `try_negative`. The
   existing helpers expose `generation_error()` and empty material on failure.

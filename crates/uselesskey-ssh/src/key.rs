@@ -1,8 +1,8 @@
 use std::fmt;
 use std::sync::Arc;
 
-use rand_chacha::ChaCha20Rng;
-use rand_chacha::rand_core::SeedableRng;
+use rand_chacha10::ChaCha20Rng;
+use rand_core10::SeedableRng;
 use ssh_key::{Algorithm, LineEnding, PrivateKey};
 use uselesskey_core::Factory;
 
@@ -45,22 +45,11 @@ impl SshFactoryExt for Factory {
 impl SshKeyPair {
     fn new(factory: &Factory, label: &str, spec: SshSpec) -> Self {
         let spec_bytes = spec.stable_bytes();
-        let inner = factory.get_or_init(DOMAIN_SSH_KEYPAIR, label, &spec_bytes, "good", |seed| {
-            let mut rng = ChaCha20Rng::from_seed(*seed.bytes());
-            let private_key = PrivateKey::random(&mut rng, to_algorithm(spec))
-                .expect("SSH private key generation failed");
-            let public_key = private_key.public_key();
-
-            Inner {
-                private_key_openssh: private_key
-                    .to_openssh(LineEnding::LF)
-                    .expect("OpenSSH private key encoding failed")
-                    .to_string(),
-                public_key_openssh: public_key
-                    .to_openssh()
-                    .expect("OpenSSH public key encoding failed"),
-            }
-        });
+        let inner = factory
+            .get_or_try_init(DOMAIN_SSH_KEYPAIR, label, &spec_bytes, "good", |seed| {
+                generate(*seed.bytes(), spec)
+            })
+            .expect("SSH private key generation failed");
 
         Self {
             label: label.to_string(),
@@ -88,11 +77,33 @@ impl SshKeyPair {
     }
 }
 
-fn to_algorithm(spec: SshSpec) -> Algorithm {
+fn generate(seed: [u8; 32], spec: SshSpec) -> Result<Inner, &'static str> {
     match spec {
-        SshSpec::Ed25519 => Algorithm::Ed25519,
-        SshSpec::Rsa => Algorithm::Rsa { hash: None },
+        SshSpec::Ed25519 => {
+            generate_ed25519(seed).map_err(|_| "Ed25519 key generation or encoding failed")
+        }
+        SshSpec::Rsa => generate_rsa_v1(seed).map_err(|_| "RSA key generation or encoding failed"),
     }
+}
+
+fn generate_ed25519(seed: [u8; 32]) -> ssh_key::Result<Inner> {
+    let mut rng = ChaCha20Rng::from_seed(seed);
+    let key = PrivateKey::random(&mut rng, Algorithm::Ed25519)?;
+    Ok(Inner {
+        private_key_openssh: key.to_openssh(LineEnding::LF)?.to_string(),
+        public_key_openssh: key.public_key().to_openssh()?,
+    })
+}
+
+// Both the prime search and the encoded checkints are part of V1.
+fn generate_rsa_v1(seed: [u8; 32]) -> ssh_key06::Result<Inner> {
+    use rand_chacha::rand_core::SeedableRng;
+    let mut rng = rand_chacha::ChaCha20Rng::from_seed(seed);
+    let key = ssh_key06::PrivateKey::random(&mut rng, ssh_key06::Algorithm::Rsa { hash: None })?;
+    Ok(Inner {
+        private_key_openssh: key.to_openssh(ssh_key06::LineEnding::LF)?.to_string(),
+        public_key_openssh: key.public_key().to_openssh()?,
+    })
 }
 
 #[cfg(test)]

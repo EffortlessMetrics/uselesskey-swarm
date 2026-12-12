@@ -64,9 +64,12 @@ Use `valid.tls.uselesskey.test` as the expected hostname. Configure the
 downstream verifier with the bundle root as a trust anchor and validate
 `certs/valid-chain.pem`.
 
-The external example in `examples/external/tls-chain-validation` proves a clean
-Rust project can build the chain and construct rustls server/client configs
-without committing fixture payloads.
+The [external example](../../examples/external/tls-chain-validation/) uses
+rustls 0.23 with ring to complete a verified handshake and exchange a request
+and response. Its fixed client clock checks certificate validity at 2026-01-01
+UTC. The client trusts only the generated root. The CLI bundle contains
+certificates only, so use the Rust example for a server identity with a
+matching private key.
 
 ## Negative path
 

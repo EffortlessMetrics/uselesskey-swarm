@@ -9,6 +9,8 @@
 //! - Deterministic vs random factory modes
 //! - Negative cases (mismatched certs/keys, distinct chains)
 
+#![cfg(feature = "x509")]
+
 use std::sync::OnceLock;
 
 use uselesskey_core::{Factory, Seed};

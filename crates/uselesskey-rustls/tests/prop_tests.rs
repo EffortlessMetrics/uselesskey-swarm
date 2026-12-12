@@ -6,6 +6,13 @@
 //! - Distinctness: different seeds produce different keys
 //! - All key types produce valid rustls conversions
 
+#![cfg(any(
+    feature = "x509",
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519"
+))]
+
 use proptest::prelude::*;
 use uselesskey_core::{Factory, Seed};
 

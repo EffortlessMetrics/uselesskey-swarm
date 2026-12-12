@@ -57,7 +57,13 @@ let mismatch  = rsa.mismatched_public_key_spki_der();
 
 | Feature | Description |
 |---------|-------------|
+| `legacy-rsa09` (default) | Preserve V1 deterministic key bytes by using RSA 0.9 for prime generation. |
 | `jwk` | JWK/JWKS output via `uselesskey-jwk` |
+
+With `default-features = false`, this crate uses RSA 0.10 for key generation
+unless another dependency enables `legacy-rsa09`. The two generators can
+produce different keys for the same seed. Keep the default if your tests
+compare V1 bytes, fingerprints, or key IDs.
 
 ## License
 

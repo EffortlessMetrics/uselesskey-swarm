@@ -43,35 +43,19 @@ fn select_dependencies(input: &str, source: &FacadeDependency) -> Result<String>
             .is_none(),
         "portable example must not reference another workspace"
     );
-    select_in_table(&mut manifest, source)?;
-    if let Some(targets) = manifest.get_mut("target") {
-        for (_, target) in targets.as_table_mut().context("expected [target] table")? {
-            select_in_table(
-                target.as_table_mut().context("expected target table")?,
-                source,
-            )?;
-        }
-    }
-    Ok(toml::to_string(&manifest)?)
-}
-
-fn select_in_table(manifest: &mut Table, source: &FacadeDependency) -> Result<()> {
-    // Pre-2024 Cargo also accepts underscore spellings. Reject them even if
-    // a canonical table is present, so dependencies cannot escape selection.
-    ensure!(
-        !manifest.contains_key("dev_dependencies") && !manifest.contains_key("build_dependencies"),
-        "portable examples must use dev-dependencies and build-dependencies"
-    );
-    for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
-        let Some(deps) = manifest.get_mut(section) else {
-            continue;
-        };
-        for (alias, dep) in deps.as_table_mut().context("expected dependency table")? {
+    let mut adapter = None;
+    let mut consumers = Vec::new();
+    for deps in dependency_tables(&mut manifest)? {
+        for (alias, dep) in deps {
             let name = dep.get("package").and_then(Value::as_str).unwrap_or(alias);
             ensure!(
                 dep.get("path").is_none() && dep.get("workspace").is_none(),
                 "portable dependency {name} must not rely on a workspace or path"
             );
+            if name == "jsonwebtoken" {
+                consumers.push(dep);
+                continue;
+            }
             if name != "uselesskey" && !name.starts_with("uselesskey-") {
                 continue;
             }
@@ -100,6 +84,9 @@ fn select_in_table(manifest: &mut Table, source: &FacadeDependency) -> Result<()
                             .context("facade has no crates directory")?
                             .join(name)
                     };
+                    if name == "uselesskey-jsonwebtoken" {
+                        adapter = Some(path.join("Cargo.toml"));
+                    }
                     let text = path
                         .to_str()
                         .context("Cargo dependency path must be UTF-8")?;
@@ -111,6 +98,63 @@ fn select_in_table(manifest: &mut Table, source: &FacadeDependency) -> Result<()
                 }
             }
             *dep = Value::Table(spec);
+        }
+    }
+    if let Some(path) = adapter
+        && !consumers.is_empty()
+    {
+        align_jwt_types(&path, consumers)?;
+    }
+    Ok(toml::to_string(&manifest)?)
+}
+
+// Use the same dependency sections for source selection and native type
+// matching, including renamed crates and target-specific dependencies.
+fn dependency_tables(manifest: &mut Table) -> Result<Vec<&mut Table>> {
+    let mut tables = Vec::new();
+    for (key, value) in manifest {
+        match key.as_str() {
+            "dependencies" | "dev-dependencies" | "build-dependencies" => {
+                tables.push(value.as_table_mut().context("expected dependency table")?);
+            }
+            "target" => {
+                for (_, target) in value.as_table_mut().context("expected [target] table")? {
+                    tables.extend(dependency_tables(
+                        target.as_table_mut().context("expected target table")?,
+                    )?);
+                }
+            }
+            // Pre-2024 Cargo also accepts underscore spellings. Reject them
+            // even if a canonical table is present.
+            "dev_dependencies" | "build_dependencies" => {
+                anyhow::bail!("portable examples must use dev-dependencies and build-dependencies");
+            }
+            _ => {}
+        }
+    }
+    Ok(tables)
+}
+
+// JwtKeyExt exposes jsonwebtoken's own key types. The standalone project uses
+// the released adapter's provider. In a local copy, follow the checkout's
+// provider version while preserving the consumer's feature selection.
+fn align_jwt_types(path: &Path, consumers: Vec<&mut Value>) -> Result<()> {
+    let adapter: Table = toml::from_str(
+        &fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?,
+    )?;
+    let provider = adapter
+        .get("dependencies")
+        .and_then(|deps| deps.get("jsonwebtoken"))
+        .context("missing jsonwebtoken adapter dependency")?;
+    let version = provider
+        .as_str()
+        .or_else(|| provider.get("version")?.as_str())
+        .context("missing jsonwebtoken adapter dependency version")?;
+    for jwt in consumers {
+        if let Some(spec) = jwt.as_table_mut() {
+            spec.insert("version".into(), Value::String(version.into()));
+        } else {
+            *jwt = Value::String(version.into());
         }
     }
     Ok(())
@@ -130,6 +174,47 @@ mod tests {
         [target.'cfg(windows)'.build-dependencies]
         uselesskey-core = "0.9.1"
     "#;
+
+    #[test]
+    fn jwt_consumer_matches_local_adapter_only_in_path_mode() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let adapter = root.path().join("uselesskey-jsonwebtoken");
+        fs::create_dir_all(&adapter)?;
+        fs::write(
+            adapter.join("Cargo.toml"),
+            r#"[dependencies]
+jsonwebtoken = { version = "12", features = ["use_pem"] }"#,
+        )?;
+        let input = r#"[workspace]
+[dependencies]
+keys = { package = "uselesskey-jsonwebtoken", version = "0.9.1", features = ["rsa", "hmac"] }
+[dev-dependencies]
+tokens = { package = "jsonwebtoken", version = "10", features = ["rust_crypto"] }
+[target.'cfg(windows)'.dev-dependencies]
+jsonwebtoken = "10"
+"#;
+        let path = FacadeDependency::Path(root.path().join("uselesskey"));
+        let local: Table = toml::from_str(&select_dependencies(input, &path)?)?;
+        let jwt = &local["dev-dependencies"]["tokens"];
+        assert_eq!(jwt["package"].as_str(), Some("jsonwebtoken"));
+        assert_eq!(
+            local["target"]["cfg(windows)"]["dev-dependencies"]["jsonwebtoken"].as_str(),
+            Some("12")
+        );
+        assert_eq!(jwt["version"].as_str(), Some("12"));
+        assert_eq!(jwt["features"][0].as_str(), Some("rust_crypto"));
+        let version = FacadeDependency::Version("0.9.1".into());
+        let released: Table = toml::from_str(&select_dependencies(input, &version)?)?;
+        assert_eq!(
+            released["dev-dependencies"]["tokens"]["version"].as_str(),
+            Some("10")
+        );
+        assert_eq!(
+            released["dependencies"]["keys"]["version"].as_str(),
+            Some("=0.9.1")
+        );
+        Ok(())
+    }
 
     #[test]
     fn selects_public_crates_without_changing_features_or_aliases() -> Result<()> {

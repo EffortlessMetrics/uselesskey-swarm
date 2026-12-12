@@ -36,7 +36,7 @@ fuzz_target!(|input: Input| {
     }
 
     let seed = Seed::new(input.seed);
-    let fx_a = Factory::deterministic(seed.clone());
+    let fx_a = Factory::deterministic(seed);
     let fx_b = Factory::deterministic(seed);
 
     let a = if input.order & 1 == 0 {

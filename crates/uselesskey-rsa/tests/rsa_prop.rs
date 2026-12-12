@@ -10,8 +10,8 @@ use uselesskey_core::{Factory, Seed};
 use uselesskey_rsa::{RsaFactoryExt, RsaSpec};
 
 fn assert_private_key_rejects(pem: &str, der: &[u8]) {
-    assert!(rsa::RsaPrivateKey::from_pkcs8_pem(pem).is_err());
-    assert!(rsa::RsaPrivateKey::from_pkcs8_der(der).is_err());
+    assert!(rsa::PrivateKey::from_pkcs8_pem(pem).is_err());
+    assert!(rsa::PrivateKey::from_pkcs8_der(der).is_err());
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn pkcs8_pem_is_parseable() {
     let fx = fx();
     let rsa = fx.rsa("issuer", RsaSpec::rs256());
 
-    let parsed = rsa::RsaPrivateKey::from_pkcs8_pem(rsa.private_key_pkcs8_pem());
+    let parsed = rsa::PrivateKey::from_pkcs8_pem(rsa.private_key_pkcs8_pem());
     assert!(parsed.is_ok());
 }
 
@@ -50,7 +50,7 @@ fn corrupt_pem_fails_to_parse() {
     let bad = rsa.private_key_pkcs8_pem_corrupt(CorruptPem::BadBase64);
     assert_ne!(bad, original);
     assert!(bad.contains("THIS_IS_NOT_BASE64!!!"));
-    let parsed = rsa::RsaPrivateKey::from_pkcs8_pem(&bad);
+    let parsed = rsa::PrivateKey::from_pkcs8_pem(&bad);
     assert!(parsed.is_err());
 }
 
@@ -75,16 +75,16 @@ fn deterministic_corruption_helpers_are_stable() {
 }
 
 #[test]
-fn mismatched_public_key_is_parseable_and_different() {
+fn mismatched_public_key_is_parseable_and_different() -> Result<(), Box<dyn std::error::Error>> {
     let fx = fx();
     let rsa = fx.rsa("issuer", RsaSpec::rs256());
 
-    let good_pub = rsa::RsaPublicKey::from_public_key_der(rsa.public_key_spki_der()).unwrap();
-    let other_pub =
-        rsa::RsaPublicKey::from_public_key_der(&rsa.mismatched_public_key_spki_der()).unwrap();
+    let good_pub = rsa::PublicKey::from_public_key_der(rsa.public_key_spki_der())?;
+    let other_pub = rsa::PublicKey::from_public_key_der(&rsa.mismatched_public_key_spki_der())?;
 
     // Extremely likely: modulus differs.
     assert_ne!(good_pub.n(), other_pub.n());
+    Ok(())
 }
 
 #[test]
@@ -137,17 +137,17 @@ proptest! {
         let rsa = fx.rsa("prop-key", spec);
 
         // Verify private key is parseable.
-        let priv_result = rsa::RsaPrivateKey::from_pkcs8_der(rsa.private_key_pkcs8_der());
+        let priv_result = rsa::PrivateKey::from_pkcs8_der(rsa.private_key_pkcs8_der());
         prop_assert!(priv_result.is_ok(), "Private key DER should be parseable");
 
-        let priv_pem_result = rsa::RsaPrivateKey::from_pkcs8_pem(rsa.private_key_pkcs8_pem());
+        let priv_pem_result = rsa::PrivateKey::from_pkcs8_pem(rsa.private_key_pkcs8_pem());
         prop_assert!(priv_pem_result.is_ok(), "Private key PEM should be parseable");
 
         // Verify public key is parseable.
-        let pub_result = rsa::RsaPublicKey::from_public_key_der(rsa.public_key_spki_der());
+        let pub_result = rsa::PublicKey::from_public_key_der(rsa.public_key_spki_der());
         prop_assert!(pub_result.is_ok(), "Public key DER should be parseable");
 
-        let pub_pem_result = rsa::RsaPublicKey::from_public_key_pem(rsa.public_key_spki_pem());
+        let pub_pem_result = rsa::PublicKey::from_public_key_pem(rsa.public_key_spki_pem());
         prop_assert!(pub_pem_result.is_ok(), "Public key PEM should be parseable");
     }
 

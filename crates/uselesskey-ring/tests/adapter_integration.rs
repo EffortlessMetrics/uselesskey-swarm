@@ -7,6 +7,8 @@
 //! - Deterministic mode produces same ring keys
 //! - Cross-key verification failures
 
+#![cfg(any(feature = "rsa", feature = "ecdsa", feature = "ed25519"))]
+
 use std::sync::OnceLock;
 
 use uselesskey_core::{Factory, Seed};

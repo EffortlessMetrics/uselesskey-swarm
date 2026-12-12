@@ -5,9 +5,10 @@
 
 #![cfg(all(feature = "tls-config", feature = "x509"))]
 
-use std::sync::{Arc, Once};
+use std::sync::Arc;
 
-use rustls::crypto::CryptoProvider;
+mod testutil;
+use testutil::{install_provider, ring_provider};
 use uselesskey_core::{Factory, Seed};
 use uselesskey_rustls::{RustlsClientConfigExt, RustlsServerConfigExt};
 use uselesskey_x509::{ChainSpec, X509FactoryExt};
@@ -23,18 +24,6 @@ fn fx() -> Factory {
         Factory::deterministic(seed)
     })
     .clone()
-}
-
-static INIT: Once = Once::new();
-
-fn install_provider() {
-    INIT.call_once(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
-}
-
-fn ring_provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
 }
 
 /// Maximum iterations for TLS handshake loops to prevent infinite loops.
