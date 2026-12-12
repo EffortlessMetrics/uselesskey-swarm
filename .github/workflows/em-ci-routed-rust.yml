@@ -68,6 +68,7 @@ jobs:
           ALLOW_GITHUB_HOSTED: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'allow-github-hosted') }}
           IS_DEPENDABOT: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
           BEFORE_SHA: ${{ github.event.before || '' }}
           HEAD_SHA: ${{ github.sha }}
           SELF_HOSTED_READY: ${{ vars.USELESSKEY_SELF_HOSTED_READY || 'false' }}
@@ -79,10 +80,25 @@ jobs:
           changed_files() {
             case "${EVENT_NAME}" in
               pull_request)
-                if [ -z "${BASE_SHA}" ] || [ -z "${HEAD_SHA}" ]; then
+                if [[ -z "$BASE_SHA" || -z "$HEAD_SHA" || -z "$PR_HEAD_SHA" ]]; then
                   return 1
                 fi
-                git diff --name-only "${BASE_SHA}...${HEAD_SHA}"
+                if [[ "$HEAD_SHA" == "$PR_HEAD_SHA" ]]; then
+                  git diff --no-renames --name-only "$BASE_SHA...$PR_HEAD_SHA" --
+                  return
+                fi
+
+                # A synchronize event can still name an older base after main
+                # advances. Use the actual merge parents for both route and receipt.
+                local parents tested base head extra
+                parents="$(git rev-list --parents -n 1 "$HEAD_SHA" --)" || return 1
+                read -r tested base head extra <<< "$parents"
+                if [[ "$tested" != "$HEAD_SHA" || "$head" != "$PR_HEAD_SHA" || -n "$extra" ]]; then
+                  return 1
+                fi
+                git merge-base --is-ancestor "$BASE_SHA" "$base" || return 1
+                # Account for both endpoints when a workflow moves to a docs path.
+                git diff --no-renames --name-only "$base" "$HEAD_SHA" --
                 ;;
               push)
                 if [ -z "${BEFORE_SHA}" ] || [ "${BEFORE_SHA}" = "0000000000000000000000000000000000000000" ]; then
@@ -400,8 +416,12 @@ jobs:
           fi
 
           classify_change() {
-            if ! files="$(changed_files 2>/tmp/diff.err)"; then
-              echo "rust"
+            if ! files="$(changed_files 2>/dev/null)"; then
+              if [[ "$EVENT_NAME" == "pull_request" ]]; then
+                echo "invalid-pr-diff"
+              else
+                echo "rust"
+              fi
               return 0
             fi
 
@@ -467,6 +487,10 @@ jobs:
               ;;
             workflow)
               emit "workflow" "workflow_validation" "false" "false"
+              exit 0
+              ;;
+            invalid-pr-diff)
+              emit "route-fail" "invalid_pr_diff" "true" "false"
               exit 0
               ;;
             mixed-workflow-rust)

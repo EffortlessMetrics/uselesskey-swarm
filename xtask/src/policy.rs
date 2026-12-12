@@ -3194,6 +3194,81 @@ jobs:
     }
 
     #[test]
+    fn routed_pr_diff_uses_the_checked_out_merge_parents() -> Result<()> {
+        let workflow = include_str!("../../.github/workflows/em-ci-routed-rust.yml");
+        let mut script = String::from("set -euo pipefail\n");
+        for function in ["changed_files", "classify_change"] {
+            let start = format!("          {function}() {{\n");
+            let (body, _) = workflow
+                .split_once(&start)
+                .and_then(|(_, rest)| rest.split_once("\n          }"))
+                .with_context(|| format!("missing {function}"))?;
+            script.push_str(start.trim_start());
+            for line in body.lines() {
+                script.push_str(line.strip_prefix("          ").unwrap_or(line));
+                script.push('\n');
+            }
+            script.push_str("}\n");
+        }
+
+        // The event base can precede the base GitHub actually tested. Build
+        // both histories locally, then exercise the router's own shell code.
+        script.push_str(
+            r#"
+git init -q -b base
+git config user.name Router
+git config user.email router@example.invalid
+EVENT_NAME=pull_request
+mkdir -p .github/workflows
+echo before > .github/workflows/test.yml
+git add .
+git commit -qm initial
+BASE_SHA=$(git rev-parse HEAD)
+git switch -qc pr
+echo code > lib.rs
+git add .
+git commit -qm implementation
+PR_HEAD_SHA=$(git rev-parse HEAD)
+git switch -q base
+echo after > .github/workflows/test.yml
+git commit -qam workflow
+git merge --no-ff -qm integration pr
+HEAD_SHA=$(git rev-parse HEAD)
+test "$(changed_files)" = lib.rs
+test "$(classify_change | tail -n 1)" = rust
+(PR_HEAD_SHA=$BASE_SHA; test "$(classify_change | tail -n 1)" = invalid-pr-diff)
+(BASE_SHA=$PR_HEAD_SHA; test "$(classify_change | tail -n 1)" = invalid-pr-diff)
+git switch -q pr
+git mv .github/workflows/test.yml README.md
+git commit -qm rename
+PR_HEAD_SHA=$(git rev-parse HEAD)
+HEAD_SHA=$PR_HEAD_SHA
+test "$(classify_change | tail -n 1)" = mixed-workflow-rust
+git switch -qc mixed "$BASE_SHA"
+git merge --no-ff -qm mixed pr
+HEAD_SHA=$(git rev-parse HEAD)
+test "$(classify_change | tail -n 1)" = mixed-workflow-rust
+"#,
+        );
+        let tmp = tempfile::tempdir()?;
+        let output = Command::new("bash")
+            .args(["-c", &script])
+            .current_dir(tmp.path())
+            .env_clear()
+            .env("HOME", tmp.path())
+            .env("PATH", std::env::var_os("PATH").context("missing PATH")?)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()?;
+        anyhow::ensure!(
+            output.status.success(),
+            "PR routing regression: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(())
+    }
+
+    #[test]
     fn routed_runner_api_failures_need_only_bash() -> Result<()> {
         let workflow = include_str!("../../.github/workflows/em-ci-routed-rust.yml");
         let body = workflow
@@ -3253,6 +3328,8 @@ jobs:
             "- cpx42",
             "cx43|cpx42|cx53|github)",
             "RUN_FULL_GATE: ${{ inputs.run_full_gate || false }}",
+            "PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}",
+            r#"emit "route-fail" "invalid_pr_diff" "true" "false""#,
             "emit \"main-full\" \"main_full_gate\" \"false\" \"false\"",
             "orgs/${ORG}/actions/runners?per_page=100",
             "PR and merge-group runs keep one active run plus one pending replacement slot",

@@ -103,7 +103,7 @@ fn routed(rev: &str) -> String {
 }
 
 #[test]
-fn install_action_accepts_only_coherent_pairs() -> Result<()> {
+fn routed_install_action_accepts_only_coherent_pairs() -> Result<()> {
     check(&coverage(LEGACY_COVERAGE), &routed(LEGACY_TYPOS))?;
     check(&coverage(TARGET), &routed(TARGET))?;
     for (cov, typos) in [
@@ -124,7 +124,7 @@ fn install_action_accepts_only_coherent_pairs() -> Result<()> {
 }
 
 #[test]
-fn install_action_rejects_missing_duplicate_or_misplaced_steps() {
+fn routed_install_action_rejects_missing_duplicate_or_misplaced_steps() {
     let step = routed(TARGET);
     for bad in [
         step.replace("uses:", "# uses:"),
@@ -145,7 +145,7 @@ fn install_action_rejects_missing_duplicate_or_misplaced_steps() {
 }
 
 #[test]
-fn install_action_ignores_history_and_shell_text() -> Result<()> {
+fn routed_install_action_ignores_history_and_shell_text() -> Result<()> {
     let step = routed(TARGET);
     check(
         &coverage(TARGET),
@@ -153,4 +153,23 @@ fn install_action_ignores_history_and_shell_text() -> Result<()> {
             "{step}      - run: |\n          echo 'uses: {ACTION}@old'\n# uses: {ACTION}@v2\n"
         ),
     )
+}
+
+/// Exercise both live steps under the existing routed_ filter, including during
+/// the transition before the hosted job starts running the full coverage test.
+#[test]
+fn routed_install_action_rejects_changing_either_live_step_alone() -> Result<()> {
+    let workflows = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/workflows");
+    let coverage = std::fs::read_to_string(workflows.join("coverage.yml"))?;
+    let routed = std::fs::read_to_string(workflows.join("em-ci-routed-rust.yml"))?;
+    check(&coverage, &routed)?;
+    let change = |source: &str| {
+        source.replace(
+            "taiki-e/install-action@",
+            "taiki-e/install-action@unexpected-",
+        )
+    };
+    assert!(check(&change(&coverage), &routed).is_err());
+    assert!(check(&coverage, &change(&routed)).is_err());
+    Ok(())
 }
