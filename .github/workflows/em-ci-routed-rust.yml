@@ -68,6 +68,7 @@ jobs:
           ALLOW_GITHUB_HOSTED: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'allow-github-hosted') }}
           IS_DEPENDABOT: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
           BEFORE_SHA: ${{ github.event.before || '' }}
           HEAD_SHA: ${{ github.sha }}
           SELF_HOSTED_READY: ${{ vars.USELESSKEY_SELF_HOSTED_READY || 'false' }}
@@ -79,10 +80,25 @@ jobs:
           changed_files() {
             case "${EVENT_NAME}" in
               pull_request)
-                if [ -z "${BASE_SHA}" ] || [ -z "${HEAD_SHA}" ]; then
+                if [[ -z "$BASE_SHA" || -z "$HEAD_SHA" || -z "$PR_HEAD_SHA" ]]; then
                   return 1
                 fi
-                git diff --name-only "${BASE_SHA}...${HEAD_SHA}"
+                if [[ "$HEAD_SHA" == "$PR_HEAD_SHA" ]]; then
+                  git diff --no-renames --name-only "$BASE_SHA...$PR_HEAD_SHA" --
+                  return
+                fi
+
+                # A synchronize event can still name an older base after main
+                # advances. Use the actual merge parents for both route and receipt.
+                local parents tested base head extra
+                parents="$(git rev-list --parents -n 1 "$HEAD_SHA" --)" || return 1
+                read -r tested base head extra <<< "$parents"
+                if [[ "$tested" != "$HEAD_SHA" || "$head" != "$PR_HEAD_SHA" || -n "$extra" ]]; then
+                  return 1
+                fi
+                git merge-base --is-ancestor "$BASE_SHA" "$base" || return 1
+                # Account for both endpoints when a workflow moves to a docs path.
+                git diff --no-renames --name-only "$base" "$HEAD_SHA" --
                 ;;
               push)
                 if [ -z "${BEFORE_SHA}" ] || [ "${BEFORE_SHA}" = "0000000000000000000000000000000000000000" ]; then
@@ -148,7 +164,6 @@ jobs:
               ".uselesskey/*",
               ".codex/campaigns/*",
               ".github/CODEOWNERS",
-              ".github/dependabot.yml",
               ".github/ISSUE_TEMPLATE/*",
               ".github/pull_request_template.md",
               ".github/PULL_REQUEST_TEMPLATE.md",
@@ -176,7 +191,18 @@ jobs:
                       "surface": "workflow_policy_config",
                       "target": "workflow",
                       "reason": "actionlint runner-label config; workflow validation checks workflow policy",
-                }
+                  }
+              if path in {
+                  ".github/actionlint.yml", ".github/jactionlint.yaml",
+                  ".github/jactionlint.yml", ".github/dependabot.yml",
+                  ".github/dependabot.yaml", "action.yml", "action.yaml",
+              } or path.endswith(("/action.yml", "/action.yaml")):
+                  return {
+                      "path": path,
+                      "surface": "workflow_policy_config",
+                      "target": "workflow",
+                      "reason": "action metadata or linter/dependabot config; run semantic workflow validation",
+                  }
               if fnmatch.fnmatch(path, ".github/ISSUE_TEMPLATE/*"):
                   return {
                       "path": path,
@@ -291,8 +317,12 @@ jobs:
               ],
               "workflow": [
                   "cargo test -p xtask routed_",
+                  "cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch",
+                  "cargo test -p xtask workflow_validation_uses_pinned_offline_jactionlint",
                   "cargo test -p xtask workflow_hygiene_guard",
+                  "cargo xtask no-panic check",
                   "bash ci/check-bare-self-hosted.sh .github/workflows",
+                  "uvx --from jactionlint==2.5.0 jactionlint --profile correctness --no-online --shellcheck= --pyflakes=",
               ],
               "github": [
                   "cargo check --workspace --locked --all-targets",
@@ -387,8 +417,12 @@ jobs:
           fi
 
           classify_change() {
-            if ! files="$(changed_files 2>/tmp/diff.err)"; then
-              echo "rust"
+            if ! files="$(changed_files 2>/dev/null)"; then
+              if [[ "$EVENT_NAME" == "pull_request" ]]; then
+                echo "invalid-pr-diff"
+              else
+                echo "rust"
+              fi
               return 0
             fi
 
@@ -415,7 +449,10 @@ jobs:
                 .github/actionlint.yaml)
                   has_workflow="true"
                   ;;
-                README.md|CHANGELOG.md|SECURITY.md|CONTRIBUTING.md|LICENSE|LICENSE-*|NOTICE|AGENTS.md|docs/*|docs/tracking/*|badges/*|policy/*|plans/*|ci/hardware/*|.rails/*|.uselesskey/*|.codex/campaigns/*|.github/CODEOWNERS|.github/dependabot.yml|.github/ISSUE_TEMPLATE/*|.github/pull_request_template.md|.github/PULL_REQUEST_TEMPLATE.md|.github/PULL_REQUEST_TEMPLATE/*)
+                .github/actionlint.yml|.github/jactionlint.yaml|.github/jactionlint.yml|.github/dependabot.yml|.github/dependabot.yaml|action.yml|action.yaml|*/action.yml|*/action.yaml)
+                  has_workflow="true"
+                  ;;
+                README.md|CHANGELOG.md|SECURITY.md|CONTRIBUTING.md|LICENSE|LICENSE-*|NOTICE|AGENTS.md|docs/*|docs/tracking/*|badges/*|policy/*|plans/*|ci/hardware/*|.rails/*|.uselesskey/*|.codex/campaigns/*|.github/CODEOWNERS|.github/ISSUE_TEMPLATE/*|.github/pull_request_template.md|.github/PULL_REQUEST_TEMPLATE.md|.github/PULL_REQUEST_TEMPLATE/*)
                   ;;
                 *)
                   all_light="false"
@@ -451,6 +488,10 @@ jobs:
               ;;
             workflow)
               emit "workflow" "workflow_validation" "false" "false"
+              exit 0
+              ;;
+            invalid-pr-diff)
+              emit "route-fail" "invalid_pr_diff" "true" "false"
               exit 0
               ;;
             mixed-workflow-rust)
@@ -492,30 +533,43 @@ jobs:
             exit 0
           fi
 
-          if ! runners_json="$(gh api \
-              -H "Accept: application/vnd.github+json" \
-              -H "X-GitHub-Api-Version: 2022-11-28" \
-              "orgs/${ORG}/actions/runners?per_page=100" 2>/tmp/gh.err)"; then
-            echo "runner API request failed:" >&2
-            cat /tmp/gh.err >&2 || true
-            if rg -q "401|Bad credentials" /tmp/gh.err; then
+          # The bootstrap job has Bash, but may not have ripgrep. Match a
+          # standalone HTTP status or GitHub's message, never a request ID.
+          runner_api_failure() {
+            local status=""
+            if [[ "$1" =~ HTTP(/[0-9.]+)?[[:space:]]+([0-9]{3})([^0-9]|$) ]]; then
+              status="${BASH_REMATCH[2]}"
+            elif [[ "$1" == "401" || "$1" == "403" ]]; then
+              status="$1"
+            fi
+            if [[ "$status" == "401" || ( -z "$status" && "$1" == *"Bad credentials"* ) ]]; then
               emit "route-fail" "runner_token_unauthorized" "true" "false"
-            elif rg -q "403|Resource not accessible" /tmp/gh.err; then
+            elif [[ "$status" == "403" || ( -z "$status" && "$1" == *"Resource not accessible"* ) ]]; then
               emit "route-fail" "runner_token_forbidden" "true" "false"
             else
               emit "route-fail" "runner_api_failed" "true" "false"
             fi
+          }
+
+          api_error="$(mktemp)"
+          trap 'rm -f "$api_error"' EXIT
+          if ! runners_json="$(gh api \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "orgs/${ORG}/actions/runners?per_page=100" 2>"$api_error")"; then
+            runner_api_failure "$(<"$api_error")"
             exit 0
           fi
 
           idle_runner_count() {
             local runner_label="$1"
             local runner_size_label="$2"
-            printf '%s' "$runners_json" | jq \
+            printf '%s' "$runners_json" | jq -e \
               --arg runner_label "$runner_label" \
               --arg runner_size_label "$runner_size_label" \
               '
-              [ .runners[]?
+              if (.runners | type) != "array" then error("invalid runner list") else . end |
+              [ .runners[]
                 | select(.status == "online")
                 | select(.busy == false)
                 | ([.labels[].name] // []) as $have
@@ -529,23 +583,20 @@ jobs:
             '
           }
 
-          if ! idle_cx43="$(idle_runner_count "cx43" "rust-medium" 2>/tmp/jq.err)"; then
-            echo "runner API parse failed:" >&2
-            cat /tmp/jq.err >&2 || true
+          if ! idle_cx43="$(idle_runner_count "cx43" "rust-medium" 2>"$api_error")"; then
+            echo "runner API parse failed" >&2
             emit "route-fail" "parse_failed" "true" "false"
             exit 0
           fi
 
-          if ! idle_cx53="$(idle_runner_count "cx53" "rust-large" 2>/tmp/jq.err)"; then
-            echo "runner API parse failed:" >&2
-            cat /tmp/jq.err >&2 || true
+          if ! idle_cx53="$(idle_runner_count "cx53" "rust-large" 2>"$api_error")"; then
+            echo "runner API parse failed" >&2
             emit "route-fail" "parse_failed" "true" "false"
             exit 0
           fi
 
-          if ! idle_cpx42="$(idle_runner_count "cpx42" "rust-medium" 2>/tmp/jq.err)"; then
-            echo "runner API parse failed:" >&2
-            cat /tmp/jq.err >&2 || true
+          if ! idle_cpx42="$(idle_runner_count "cpx42" "rust-medium" 2>"$api_error")"; then
+            echo "runner API parse failed" >&2
             emit "route-fail" "parse_failed" "true" "false"
             exit 0
           fi
@@ -984,29 +1035,47 @@ jobs:
       - name: Check routed workflow contract
         run: cargo test -p xtask routed_
 
-      - name: Check workflow hygiene guard
-        run: ci/check-bare-self-hosted.sh
+      - name: Check coverage and installer pins
+        run: cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch
 
-      - name: Parse workflow YAML
-        shell: bash
+      - name: Check verified workflow lint contract
+        run: cargo test -p xtask workflow_validation_uses_pinned_offline_jactionlint
+
+      - name: Test workflow hygiene guard
+        run: cargo test -p xtask workflow_hygiene_guard
+
+      - name: Check for new panic findings
+        run: cargo xtask no-panic check
+
+      - name: Check workflow hygiene guard
+        run: bash ci/check-bare-self-hosted.sh .github/workflows
+
+      - name: Install verified jactionlint
+        id: jactionlint_binary
+        env:
+          JACTIONLINT_VERSION: 2.5.0
+          JACTIONLINT_SHA256: 5ac307b0499bb0eab45ae99c23e8e0790874fbc667c75224410954e0e3c6e0f5
         run: |
           set -euo pipefail
-          if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' >/dev/null 2>&1; then
-            python3 - <<'PY'
-          import glob
-          import yaml
+          archive="jactionlint_${JACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          install_dir="$(mktemp -d "$RUNNER_TEMP/jactionlint.XXXXXX")"
+          curl --fail --silent --show-error --location --connect-timeout 15 --max-time 60 \
+            "https://github.com/jdx/jactionlint/releases/download/v${JACTIONLINT_VERSION}/${archive}" \
+            --output "$install_dir/$archive"
+          echo "$JACTIONLINT_SHA256  $install_dir/$archive" | sha256sum --check --status
+          tar --extract --gzip --file "$install_dir/$archive" --directory "$install_dir"
+          printf 'executable=%s\n' "$install_dir/jactionlint" >> "$GITHUB_OUTPUT"
 
-          for path in sorted(glob.glob(".github/workflows/*.yml")):
-              with open(path, encoding="utf-8") as fh:
-                  yaml.safe_load(fh)
-              print(f"parsed {path}")
-          PY
-          elif command -v ruby >/dev/null 2>&1; then
-            ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.yml").sort.each { |path| YAML.load_file(path); puts "parsed #{path}" }'
-          else
-            echo "::error::workflow YAML validation requires Python 3 with PyYAML or Ruby YAML" >&2
-            exit 1
-          fi
+      - name: Lint workflow semantics
+        uses: jdx/jactionlint@9e87e8f34edfc00b849a27807e26eff9d00b936d # v2.5.0
+        with:
+          executable: ${{ steps.jactionlint_binary.outputs.executable }}
+          version: '2.5.0'
+          profile: correctness
+          online: 'false'
+          # Keep semantic proof stable across hosted and self-hosted tool inventories.
+          # Optional shell/Python lint is separate from this initial gate.
+          args: --shellcheck= --pyflakes=
 
   uselesskey-route-failed:
     name: Uselesskey Route Failed
@@ -1044,7 +1113,7 @@ jobs:
           cache-on-failure: true
 
       - name: Install typos
-        uses: taiki-e/install-action@v2.85.6
+        uses: taiki-e/install-action@3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2 # v2.90.2
         with:
           tool: typos-cli
 
@@ -1075,6 +1144,7 @@ jobs:
         env:
           TARGET: ${{ needs.route-uselesskey-rust-small.outputs.target }}
           ROUTER_RESULT: ${{ needs.route-uselesskey-rust-small.result }}
+          REASON: ${{ needs.route-uselesskey-rust-small.outputs.reason }}
           CPX42_RESULT: ${{ needs.uselesskey-rust-small-cpx42.result }}
           CX43_RESULT: ${{ needs.uselesskey-rust-small-cx43.result }}
           CX53_RESULT: ${{ needs.uselesskey-rust-small-cx53.result }}
@@ -1086,6 +1156,7 @@ jobs:
           set -eu
           echo "router_target=${TARGET:-<empty>}"
           echo "router_result=${ROUTER_RESULT:-<empty>}"
+          echo "router_reason=${REASON:-<empty>}"
           echo "cpx42_result=${CPX42_RESULT:-<empty>}"
           echo "cx43_result=${CX43_RESULT:-<empty>}"
           echo "cx53_result=${CX53_RESULT:-<empty>}"
@@ -1141,6 +1212,10 @@ jobs:
                 echo "selected target main-full but result was ${MAIN_FULL_RESULT}" >&2
                 exit 1
               fi
+              ;;
+            route-fail)
+              echo "runner routing failed: ${REASON:-<empty>}" >&2
+              exit 1
               ;;
             *)
               echo "router produced unknown target: ${TARGET}" >&2

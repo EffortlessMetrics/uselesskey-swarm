@@ -7,6 +7,9 @@
 //!
 //! See `docs/NO_PANIC_POLICY.md` for the broader policy context.
 
+mod environment;
+
+pub use environment::with_test_env;
 use std::error::Error as StdError;
 use std::fmt;
 

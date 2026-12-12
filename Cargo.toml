@@ -74,7 +74,8 @@ uselesskey-ssh = { path = "crates/uselesskey-ssh", version = "0.9.1" }
 uselesskey-rustls = { path = "crates/uselesskey-rustls", version = "0.9.1" }
 
 # determinism / hashing
-blake3 = "1.8.5"
+# The core crate enables blake3/std only with its own std feature.
+blake3 = { version = "1.8.5", default-features = false }
 
 # concurrency-friendly cache
 dashmap = "6.2.1"
@@ -99,7 +100,10 @@ anyhow = "1.0.102"
 clap = { version = "4.6.1", features = ["derive"] }
 
 # BDD
-cucumber = { version = "0.23.0", features = ["macros"] }
+# The private BDD runner needs cucumber-rs/cucumber#413. Published 0.23.0
+# unconditionally depends on humantime (RUSTSEC-2026-0542). Return to a
+# registry release when it drops that dependency. No scenarios use retry tags.
+cucumber = { version = "0.23.0", git = "https://github.com/cucumber-rs/cucumber", rev = "f70b802e61c3fc4eb438f618da6fd22a0a19411e", features = ["macros"] }
 tokio = { version = "1.52.3", features = ["macros", "rt-multi-thread"] }
 
 # RSA internal path uses rsa 0.10.x.

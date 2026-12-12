@@ -2558,6 +2558,9 @@ pub fn policy_report() -> Result<()> {
 // =============================================================================
 
 #[cfg(test)]
+mod install_action;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::process::Output;
@@ -2771,7 +2774,7 @@ mod tests {
     }
 
     #[test]
-    fn workflow_validation_parser_fails_closed_without_yaml_tooling() -> Result<()> {
+    fn workflow_validation_uses_pinned_offline_jactionlint() -> Result<()> {
         let workflow_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../.github/workflows/em-ci-routed-rust.yml");
         let workflow = fs::read_to_string(&workflow_path)
@@ -2785,20 +2788,49 @@ mod tests {
             .ok_or_else(|| anyhow::anyhow!("workflow validation job boundary missing"))?;
 
         for expected in [
-            "command -v python3",
-            "python3 -c 'import yaml'",
-            "import yaml",
-            "command -v ruby",
-            "require \"yaml\"",
-            "workflow YAML validation requires Python 3 with PyYAML or Ruby YAML",
-            "exit 1",
+            "name: Install verified jactionlint",
+            "id: jactionlint_binary",
+            "JACTIONLINT_VERSION: 2.5.0",
+            "JACTIONLINT_SHA256: 5ac307b0499bb0eab45ae99c23e8e0790874fbc667c75224410954e0e3c6e0f5",
+            "set -euo pipefail",
+            "archive=\"jactionlint_${JACTIONLINT_VERSION}_linux_amd64.tar.gz\"",
+            "https://github.com/jdx/jactionlint/releases/download/v${JACTIONLINT_VERSION}/${archive}",
+            "uses: jdx/jactionlint@9e87e8f34edfc00b849a27807e26eff9d00b936d",
+            "executable: ${{ steps.jactionlint_binary.outputs.executable }}",
+            "version: '2.5.0'",
+            "profile: correctness",
+            "online: 'false'",
+            "args: --shellcheck= --pyflakes=",
         ] {
             assert!(
                 job.contains(expected),
-                "workflow validation job missing parser contract: {expected}"
+                "workflow validation job missing semantic lint contract: {expected}"
             );
         }
-        assert!(!job.contains("non-empty"));
+        for forbidden in ["continue-on-error", "--ignore", "--baseline", "import yaml"] {
+            assert!(
+                !job.contains(forbidden),
+                "workflow validation must not bypass semantic lint: {forbidden}"
+            );
+        }
+        let verify = job
+            .find(
+                "          echo \"$JACTIONLINT_SHA256  $install_dir/$archive\" | sha256sum --check --status\n",
+            )
+            .context("archive checksum must be verified")?;
+        let extract = job
+            .find("tar --extract --gzip --file \"$install_dir/$archive\" --directory \"$install_dir\"")
+            .context("verified archive must be extracted")?;
+        let expose = job
+            .find("printf 'executable=%s\\n' \"$install_dir/jactionlint\" >> \"$GITHUB_OUTPUT\"")
+            .context("only the verified executable may be exposed")?;
+        let lint = job
+            .find("uses: jdx/jactionlint@")
+            .context("semantic lint action must remain")?;
+        assert!(
+            verify < extract && extract < expose && expose < lint,
+            "checksum verification must precede extraction, exposure and execution"
+        );
         Ok(())
     }
 
@@ -2860,18 +2892,32 @@ mod tests {
             "github.event_name != 'pull_request'",
             "github.event.pull_request.head.repo.full_name == github.repository",
             "persist-credentials: false",
-            "workflow YAML validation requires Python 3 with PyYAML or Ruby YAML",
+            "name: Lint workflow semantics",
         ] {
             assert!(
                 job.contains(expected),
                 "workflow validation job missing runner or trust contract: {expected}"
             );
         }
-        anyhow::ensure!(
-            job.lines()
-                .any(|line| line == "        run: cargo test -p xtask routed_"),
-            "workflow validation must execute all routed contract tests"
-        );
+        for command in [
+            "cargo test -p xtask routed_",
+            "cargo test -p xtask coverage_workflow_uses_cx43_with_fork_guard_and_isolated_scratch",
+            "cargo test -p xtask workflow_validation_uses_pinned_offline_jactionlint",
+            "cargo test -p xtask workflow_hygiene_guard",
+            "cargo xtask no-panic check",
+            "bash ci/check-bare-self-hosted.sh .github/workflows",
+        ] {
+            let step = format!("        run: {command}");
+            anyhow::ensure!(
+                job.lines().any(|line| line == step),
+                "workflow validation must run {command}"
+            );
+            let receipt = format!("                  \"{command}\",");
+            anyhow::ensure!(
+                workflow.lines().any(|line| line == receipt),
+                "workflow receipt missing {command}"
+            );
+        }
         require_hosted_runner(job)?;
         Ok(())
     }
@@ -2883,6 +2929,11 @@ mod tests {
         let workflow = fs::read_to_string(&workflow_path)
             .with_context(|| format!("read {}", workflow_path.display()))?;
 
+        let routed_path = workflow_path.with_file_name("em-ci-routed-rust.yml");
+        let routed = fs::read_to_string(&routed_path)
+            .with_context(|| format!("read {}", routed_path.display()))?;
+        install_action::check(&workflow, &routed)?;
+
         for expected in [
             "workflow_dispatch:",
             "contains(github.event.pull_request.labels.*.name, 'coverage')",
@@ -2893,7 +2944,6 @@ mod tests {
             "labels: [self-hosted, linux, x64, em-ci, cx43, rust-medium, trusted-pr]",
             "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
             "dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4",
-            "taiki-e/install-action@1beb33eee6d086258184383af9a538940be190ed",
             "codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f",
             "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
             "CARGO_HOME: /mnt/ci-scratch/cargo-home/${{ github.run_id }}-${{ github.run_attempt }}",
@@ -3145,6 +3195,129 @@ jobs:
     }
 
     #[test]
+    fn routed_pr_diff_uses_the_checked_out_merge_parents() -> Result<()> {
+        let workflow = include_str!("../../.github/workflows/em-ci-routed-rust.yml");
+        let mut script = String::from("set -euo pipefail\n");
+        for function in ["changed_files", "classify_change"] {
+            let start = format!("          {function}() {{\n");
+            let (body, _) = workflow
+                .split_once(&start)
+                .and_then(|(_, rest)| rest.split_once("\n          }"))
+                .with_context(|| format!("missing {function}"))?;
+            script.push_str(start.trim_start());
+            for line in body.lines() {
+                script.push_str(line.strip_prefix("          ").unwrap_or(line));
+                script.push('\n');
+            }
+            script.push_str("}\n");
+        }
+
+        // The event base can precede the base GitHub actually tested. Build
+        // both histories locally, then exercise the router's own shell code.
+        script.push_str(
+            r#"
+git init -q -b base
+git config user.name Router
+git config user.email router@example.invalid
+EVENT_NAME=pull_request
+mkdir -p .github/workflows
+echo before > .github/workflows/test.yml
+git add .
+git commit -qm initial
+BASE_SHA=$(git rev-parse HEAD)
+git switch -qc pr
+echo code > lib.rs
+git add .
+git commit -qm implementation
+PR_HEAD_SHA=$(git rev-parse HEAD)
+git switch -q base
+echo after > .github/workflows/test.yml
+git commit -qam workflow
+git merge --no-ff -qm integration pr
+HEAD_SHA=$(git rev-parse HEAD)
+test "$(changed_files)" = lib.rs
+test "$(classify_change | tail -n 1)" = rust
+(PR_HEAD_SHA=$BASE_SHA; test "$(classify_change | tail -n 1)" = invalid-pr-diff)
+(BASE_SHA=$PR_HEAD_SHA; test "$(classify_change | tail -n 1)" = invalid-pr-diff)
+git switch -q pr
+git mv .github/workflows/test.yml README.md
+git commit -qm rename
+PR_HEAD_SHA=$(git rev-parse HEAD)
+HEAD_SHA=$PR_HEAD_SHA
+test "$(classify_change | tail -n 1)" = mixed-workflow-rust
+git switch -qc mixed "$BASE_SHA"
+git merge --no-ff -qm mixed pr
+HEAD_SHA=$(git rev-parse HEAD)
+test "$(classify_change | tail -n 1)" = mixed-workflow-rust
+"#,
+        );
+        let tmp = tempfile::tempdir()?;
+        let output = Command::new("bash")
+            .args(["-c", &script])
+            .current_dir(tmp.path())
+            .env_clear()
+            .env("HOME", tmp.path())
+            .env("PATH", std::env::var_os("PATH").context("missing PATH")?)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()?;
+        anyhow::ensure!(
+            output.status.success(),
+            "PR routing regression: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn routed_runner_api_failures_need_only_bash() -> Result<()> {
+        let workflow = include_str!("../../.github/workflows/em-ci-routed-rust.yml");
+        let body = workflow
+            .split_once("          runner_api_failure() {\n")
+            .and_then(|(_, rest)| rest.split_once("\n          }"))
+            .map(|(body, _)| body)
+            .context("missing runner API error classifier")?;
+        // Execute the workflow's own classifier without optional tools or
+        // credentials. Always pass the synthetic response as data.
+        let script = format!(
+            "set -eu\nPATH=''\nemit() {{ printf '%s' \"$*\"; }}\nrunner_api_failure() {{\n{body}\n}}\nrunner_api_failure \"$1\""
+        );
+        for (message, reason) in [
+            ("HTTP 401", "runner_token_unauthorized"),
+            ("401", "runner_token_unauthorized"),
+            (
+                "gh: Bad credentials (HTTP 401)",
+                "runner_token_unauthorized",
+            ),
+            ("gh: Bad credentials", "runner_token_unauthorized"),
+            ("HTTP 403", "runner_token_forbidden"),
+            ("HTTP/2 403 Forbidden", "runner_token_forbidden"),
+            (
+                "gh: Resource not accessible by integration",
+                "runner_token_forbidden",
+            ),
+            ("HTTP 500 (request 14012)", "runner_api_failed"),
+            ("HTTP 500 (request 401)", "runner_api_failed"),
+            ("error 4032", "runner_api_failed"),
+            ("timeout", "runner_api_failed"),
+        ] {
+            let output = Command::new("bash")
+                .args(["-c", &script, "router", message])
+                .env_remove("GH_TOKEN")
+                .env_remove("GITHUB_TOKEN")
+                .output()
+                .context("execute runner error classifier")?;
+            assert!(output.status.success() && output.stderr.is_empty());
+            assert_eq!(
+                String::from_utf8(output.stdout)?,
+                format!("route-fail {reason} true false"),
+                "wrong disposition for {message}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn routed_rust_workflow_uses_org_runner_discovery_and_capacity_contract() -> Result<()> {
         let workflow_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../.github/workflows/em-ci-routed-rust.yml");
@@ -3156,6 +3329,8 @@ jobs:
             "- cpx42",
             "cx43|cpx42|cx53|github)",
             "RUN_FULL_GATE: ${{ inputs.run_full_gate || false }}",
+            "PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}",
+            r#"emit "route-fail" "invalid_pr_diff" "true" "false""#,
             "emit \"main-full\" \"main_full_gate\" \"false\" \"false\"",
             "orgs/${ORG}/actions/runners?per_page=100",
             "PR and merge-group runs keep one active run plus one pending replacement slot",
@@ -3195,6 +3370,9 @@ jobs:
             "emit \"workflow\" \"workflow_validation\" \"false\" \"false\"",
             "emit \"route-fail\" \"mixed_workflow_and_rust_requires_split\" \"true\" \"false\"",
             "emit \"route-fail\" \"runner_token_missing\" \"true\" \"false\"",
+            "runner_api_failure \"$(<\"$api_error\")\"",
+            "REASON: ${{ needs.route-uselesskey-rust-small.outputs.reason }}",
+            "echo \"runner routing failed: ${REASON:-<empty>}\" >&2",
             "emit \"route-fail\" \"runner_api_failed\" \"true\" \"false\"",
             "local runner_size_label=\"$2\"",
             "--arg runner_size_label \"$runner_size_label\"",

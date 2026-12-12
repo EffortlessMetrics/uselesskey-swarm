@@ -23,12 +23,21 @@ impl WebhookProfile {
 }
 
 /// Canonical payload presets for webhook fixtures.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub enum WebhookPayloadSpec {
     /// Use the built-in provider canonical payload template.
     Canonical,
     /// Use an explicit payload string.
     Raw(String),
+}
+
+impl fmt::Debug for WebhookPayloadSpec {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Canonical => f.write_str("Canonical"),
+            Self::Raw(_) => f.write_str("Raw(<redacted>)"),
+        }
+    }
 }
 
 impl WebhookPayloadSpec {
@@ -65,10 +74,7 @@ impl fmt::Debug for WebhookFixture {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("WebhookFixture")
             .field("profile", &self.profile)
-            .field("payload", &self.payload)
-            .field("headers", &self.headers)
             .field("timestamp", &self.timestamp)
-            .field("signature_input", &self.signature_input)
             .finish_non_exhaustive()
     }
 }
@@ -85,10 +91,16 @@ pub struct NearMissWebhookFixture {
     /// Payload body (intentionally modified for `TamperedPayload`).
     pub payload: String,
     /// HTTP headers to attach to the request.
+    ///
+    /// `TamperedPayload` preserves the valid fixture's signed headers so the
+    /// delivered payload no longer matches the signature.
     pub headers: BTreeMap<String, String>,
     /// Timestamp used in signature generation (may be stale).
     pub timestamp: i64,
-    /// Canonical signature input/base string.
+    /// Signature input/base string represented by the signed headers.
+    ///
+    /// For `TamperedPayload`, this intentionally describes the original signed
+    /// body. The delivered payload is different.
     pub signature_input: String,
 }
 
@@ -97,10 +109,7 @@ impl fmt::Debug for NearMissWebhookFixture {
         f.debug_struct("NearMissWebhookFixture")
             .field("scenario", &self.scenario)
             .field("profile", &self.profile)
-            .field("payload", &self.payload)
-            .field("headers", &self.headers)
             .field("timestamp", &self.timestamp)
-            .field("signature_input", &self.signature_input)
             .finish_non_exhaustive()
     }
 }

@@ -15,17 +15,12 @@ coverage. It is an advisory signal for where focused tests are missing.
 
 ## PR artifacts
 
-A future `cargo xtask ripr-pr` wrapper should prefer stable repo-facing paths,
-for example:
-
-```text
-target/ripr/pr/pr-summary.md
-target/ripr/pr/repo-exposure.json
-target/ripr/pr/review.md
-target/ripr/pr/agent-packet.json
-target/ripr/pr/first-useful-action.md
-target/ripr/pr/first-useful-action.json
-```
+Run `cargo xtask ripr-pr` for a diff-scoped report and read
+`target/ripr/pr/summary.md`. Inspect `target/ripr/pr/repo-exposure.json`
+for individual findings. For optional line-level guidance run
+`cargo xtask ripr-review-comments` and read `target/ripr/review/comments.md`.
+The [author workflow](test-evidence-lanes.md#author-workflow) explains how
+to regenerate the summary and interpret skipped results.
 
 ## Finding posture
 
