@@ -74,7 +74,8 @@ uselesskey-ssh = { path = "crates/uselesskey-ssh", version = "0.9.1" }
 uselesskey-rustls = { path = "crates/uselesskey-rustls", version = "0.9.1" }
 
 # determinism / hashing
-blake3 = "1.8.5"
+# The core crate enables blake3/std only with its own std feature.
+blake3 = { version = "1.8.5", default-features = false }
 
 # concurrency-friendly cache
 dashmap = "6.2.1"

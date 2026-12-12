@@ -135,6 +135,9 @@ impl Factory {
     }
 
     /// Create a factory in random mode.
+    ///
+    /// Generating an artifact in random mode requires the `std` feature.
+    /// For `no_std`, use [`Self::deterministic`] or [`Self::deterministic_from_str`].
     pub fn random() -> Self {
         Self::new(Mode::Random)
     }
