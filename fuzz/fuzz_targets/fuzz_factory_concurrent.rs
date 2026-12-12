@@ -44,24 +44,17 @@ fuzz_target!(|input: ConcurrentInput| {
                 let mut results = Vec::new();
                 for v in 0..variant_count {
                     let label = format!("label-{v}");
-                    let val: Arc<u64> =
-                        fx.get_or_init(domain, &label, &sp, "v", |seed| {
-                            let mut buf = [0u8; 8];
-                            seed.fill_bytes(&mut buf);
-                            u64::from_le_bytes(buf)
-                        });
+                    let val: Arc<u64> = fx.get_or_init(domain, &label, &sp, "v", |seed| {
+                        let mut buf = [0u8; 8];
+                        seed.fill_bytes(&mut buf);
+                        u64::from_le_bytes(buf)
+                    });
                     results.push((label, val));
                 }
                 // Re-fetch to confirm cache hits.
-                for v in 0..variant_count {
-                    let label = format!("label-{v}");
-                    let val2: Arc<u64> =
-                        fx.get_or_init(domain, &label, &sp, "v", |seed| {
-                            let mut buf = [0u8; 8];
-                            seed.fill_bytes(&mut buf);
-                            u64::from_le_bytes(buf)
-                        });
-                    assert_eq!(*val2, *results[v].1);
+                for (label, original) in &results {
+                    let cached = fx.get_or_init(domain, label, &sp, "v", |_| 0u64);
+                    assert!(Arc::ptr_eq(original, &cached));
                 }
                 results
             })
@@ -71,32 +64,27 @@ fuzz_target!(|input: ConcurrentInput| {
     let all_results: Vec<Vec<(String, Arc<u64>)>> =
         handles.into_iter().map(|h| h.join().unwrap()).collect();
 
-    // All threads must agree on the same value for each label.
-    for v in 0..variant_count {
-        let expected = &all_results[0][v].1;
-        for thread_results in &all_results[1..] {
-            assert_eq!(
-                *thread_results[v].1, **expected,
-                "threads disagree on value for label-{v}"
-            );
+    // All threads must receive the same cached allocation for each label.
+    for thread_results in &all_results[1..] {
+        for ((label, expected), (_, actual)) in all_results[0].iter().zip(thread_results) {
+            assert!(Arc::ptr_eq(expected, actual), "cache miss for {label}");
         }
     }
 
     // Phase 2: Clear cache and re-derive — values must be identical (deterministic).
-    if input.clear_cache_after % 3 == 0 {
+    if input.clear_cache_after.is_multiple_of(3) {
         factory.clear_cache();
 
-        for v in 0..variant_count {
-            let label = format!("label-{v}");
-            let val: Arc<u64> =
-                factory.get_or_init(domain, &label, &spec_owned, "v", |seed| {
-                    let mut buf = [0u8; 8];
-                    seed.fill_bytes(&mut buf);
-                    u64::from_le_bytes(buf)
-                });
+        for (label, original) in &all_results[0] {
+            let val: Arc<u64> = factory.get_or_init(domain, label, &spec_owned, "v", |seed| {
+                let mut buf = [0u8; 8];
+                seed.fill_bytes(&mut buf);
+                u64::from_le_bytes(buf)
+            });
 
+            assert!(!Arc::ptr_eq(original, &val));
             assert_eq!(
-                *val, *all_results[0][v].1,
+                *val, **original,
                 "post-cache-clear value must match (deterministic derivation)"
             );
         }

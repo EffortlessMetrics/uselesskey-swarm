@@ -21,7 +21,7 @@ fn ascii_label(input: &[u8]) -> String {
 }
 
 fuzz_target!(|data: &[u8]| {
-    let host = ascii_label(&data);
+    let host = ascii_label(data);
     let spec = X509Spec::self_signed(&host);
     let chain = ChainSpec::new(&host);
 

@@ -16,9 +16,15 @@ struct NegativePemInput {
 }
 
 const PEM_TAGS: &[(&str, &str)] = &[
-    ("-----BEGIN RSA PRIVATE KEY-----", "-----END RSA PRIVATE KEY-----"),
+    (
+        "-----BEGIN RSA PRIVATE KEY-----",
+        "-----END RSA PRIVATE KEY-----",
+    ),
     ("-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----"),
-    ("-----BEGIN EC PRIVATE KEY-----", "-----END EC PRIVATE KEY-----"),
+    (
+        "-----BEGIN EC PRIVATE KEY-----",
+        "-----END EC PRIVATE KEY-----",
+    ),
     ("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),
     ("-----BEGIN PUBLIC KEY-----", "-----END PUBLIC KEY-----"),
 ];
@@ -44,7 +50,7 @@ fuzz_target!(|input: NegativePemInput| {
     };
 
     // Single corruption must not panic.
-    let corrupted = corrupt_pem(&pem, corruption.clone());
+    let corrupted = corrupt_pem(&pem, corruption);
     let _ = corrupted.len();
 
     // Deterministic corruption must be stable.
@@ -66,6 +72,6 @@ fuzz_target!(|input: NegativePemInput| {
         CorruptPem::ExtraBlankLine,
         CorruptPem::Truncate { bytes: 1 },
     ] {
-        let _ = corrupt_pem(&pem, variant.clone());
+        let _ = corrupt_pem(&pem, *variant);
     }
 });

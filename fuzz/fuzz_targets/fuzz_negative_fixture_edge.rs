@@ -3,8 +3,8 @@
 use arbitrary::Arbitrary;
 use libfuzzer_sys::fuzz_target;
 
+use uselesskey::negative::{CorruptPem, flip_byte, truncate_der};
 use uselesskey::negative::{corrupt_der_deterministic, corrupt_pem, corrupt_pem_deterministic};
-use uselesskey::negative::{flip_byte, truncate_der, CorruptPem};
 
 #[derive(Arbitrary, Debug)]
 struct NegativeEdgeInput {
@@ -17,10 +17,7 @@ struct NegativeEdgeInput {
 
 fuzz_target!(|input: NegativeEdgeInput| {
     // Cap sizes.
-    if input.pem_body.len() > 4096
-        || input.der_body.len() > 4096
-        || input.variant.len() > 256
-    {
+    if input.pem_body.len() > 4096 || input.der_body.len() > 4096 || input.variant.len() > 256 {
         return;
     }
 
@@ -45,7 +42,9 @@ fuzz_target!(|input: NegativeEdgeInput| {
         CorruptPem::BadFooter,
         CorruptPem::BadBase64,
         CorruptPem::ExtraBlankLine,
-        CorruptPem::Truncate { bytes: input.truncate_len % 512 },
+        CorruptPem::Truncate {
+            bytes: input.truncate_len % 512,
+        },
     ] {
         let result = corrupt_pem(&pem_text, *variant);
         let _ = result.len();

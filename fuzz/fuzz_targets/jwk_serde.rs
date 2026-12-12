@@ -90,9 +90,7 @@ fuzz_target!(|data: &[u8]| {
     assert!(parsed.get("kid").is_some());
 
     // Build a JWKS with multiple keys and round-trip.
-    let mut jwks = Jwks {
-        keys: Vec::new(),
-    };
+    let mut jwks = Jwks { keys: Vec::new() };
     for (idx, chunk) in data.chunks(8).take(32).enumerate() {
         let k = string_from_bytes(chunk, &format!("k{idx}"));
         if idx % 2 == 0 {

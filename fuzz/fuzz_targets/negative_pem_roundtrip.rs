@@ -2,7 +2,7 @@
 
 use libfuzzer_sys::fuzz_target;
 
-use uselesskey_core::negative::{corrupt_pem, corrupt_pem_deterministic, CorruptPem};
+use uselesskey_core::negative::{CorruptPem, corrupt_pem, corrupt_pem_deterministic};
 
 // Fuzz PEM corruption with realistic PEM-shaped input.
 // Unlike `core_negative_pem` (which feeds raw bytes), this target wraps
@@ -14,9 +14,7 @@ fuzz_target!(|data: &[u8]| {
     let body = String::from_utf8_lossy(data);
 
     // Build a realistic PEM envelope around fuzz data.
-    let pem = format!(
-        "-----BEGIN RSA PRIVATE KEY-----\n{body}\n-----END RSA PRIVATE KEY-----"
-    );
+    let pem = format!("-----BEGIN RSA PRIVATE KEY-----\n{body}\n-----END RSA PRIVATE KEY-----");
 
     let variants = [
         CorruptPem::BadHeader,
@@ -27,13 +25,11 @@ fuzz_target!(|data: &[u8]| {
         CorruptPem::Truncate { bytes: 1 },
         CorruptPem::Truncate { bytes: 16 },
         CorruptPem::Truncate { bytes: 256 },
-        CorruptPem::Truncate {
-            bytes: data.len(),
-        },
+        CorruptPem::Truncate { bytes: data.len() },
     ];
 
     for variant in &variants {
-        let corrupted = corrupt_pem(&pem, variant.clone());
+        let corrupted = corrupt_pem(&pem, *variant);
         // The corrupted output must differ from the original for non-trivial input.
         // We don't assert equality — we only care about panic-freedom.
         let _ = corrupted;

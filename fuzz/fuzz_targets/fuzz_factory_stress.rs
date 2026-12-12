@@ -49,17 +49,11 @@ fuzz_target!(|input: FactoryStressInput| {
             StressOp::GetOrInit { label_idx } => {
                 let fx = &factories[*label_idx as usize % factories.len()];
                 let label = format!("stress-{label_idx}");
-                let val: Arc<u64> = fx.get_or_init(
-                    "fuzz:stress",
-                    &label,
-                    b"spec",
-                    "v",
-                    |seed| {
-                        let mut buf = [0u8; 8];
-                        seed.fill_bytes(&mut buf);
-                        u64::from_le_bytes(buf)
-                    },
-                );
+                let val: Arc<u64> = fx.get_or_init("fuzz:stress", &label, b"spec", "v", |seed| {
+                    let mut buf = [0u8; 8];
+                    seed.fill_bytes(&mut buf);
+                    u64::from_le_bytes(buf)
+                });
                 let _ = *val;
             }
             StressOp::ClearCache => {

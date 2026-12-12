@@ -14,6 +14,9 @@ use jsonwebtoken::{Algorithm, Header, Validation, decode, decode_header, encode}
 use serde_json::Value;
 use uselesskey::Factory;
 
+#[cfg(any(feature = "uk-bdd-keys", feature = "uk-token", test))]
+mod label;
+
 #[cfg(feature = "uk-core-factory")]
 #[path = "steps/core_factory_steps.rs"]
 mod core_factory_steps;
@@ -500,7 +503,7 @@ fn random_factory(world: &mut UselessWorld) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[given(regex = r#"^I generate an RSA key for label "([^"]+)"$"#)]
+#[given(expr = "I generate an RSA key for label {string}")]
 fn given_gen_rsa(world: &mut UselessWorld, label: String) {
     gen_rsa(world, label);
 }
@@ -510,8 +513,9 @@ fn given_gen_rsa(world: &mut UselessWorld, label: String) {
 // =============================================================================
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate an RSA key for label "([^"]+)"$"#)]
+#[when(expr = "I generate an RSA key for label {string}")]
 fn gen_rsa(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let rsa = fx.rsa(&label, RsaSpec::rs256());
 
@@ -523,8 +527,9 @@ fn gen_rsa(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate an RSA key for label "([^"]+)" again$"#)]
+#[when(expr = "I generate an RSA key for label {string} again")]
 fn gen_rsa_again(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let rsa = fx.rsa(&label, RsaSpec::rs256());
     world.pkcs8_pem_2 = Some(rsa.private_key_pkcs8_pem().to_string());
@@ -533,8 +538,9 @@ fn gen_rsa_again(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate another RSA key for label "([^"]+)"$"#)]
+#[when(expr = "I generate another RSA key for label {string}")]
 fn gen_rsa_second(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let rsa = fx.rsa(&label, RsaSpec::rs256());
     world.pkcs8_pem_2 = Some(rsa.private_key_pkcs8_pem().to_string());
@@ -543,8 +549,9 @@ fn gen_rsa_second(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate an HMAC HS256 secret for label "([^"]+)"$"#)]
+#[when(expr = "I generate an HMAC HS256 secret for label {string}")]
 fn gen_hmac(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let secret = fx.hmac(&label, HmacSpec::hs256());
     world.hmac_secret_1 = Some(secret.secret_bytes().to_vec());
@@ -553,8 +560,9 @@ fn gen_hmac(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate an HMAC HS256 secret for label "([^"]+)" again$"#)]
+#[when(expr = "I generate an HMAC HS256 secret for label {string} again")]
 fn gen_hmac_again(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let secret = fx.hmac(&label, HmacSpec::hs256());
     world.hmac_secret_2 = Some(secret.secret_bytes().to_vec());
@@ -1129,8 +1137,9 @@ fn hmac_jwks_has_one_key(world: &mut UselessWorld) {
 // =============================================================================
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate an Ed25519 key for label "([^"]+)"$"#)]
+#[when(expr = "I generate an Ed25519 key for label {string}")]
 fn gen_ed25519(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let ed25519 = fx.ed25519(&label, Ed25519Spec::new());
 
@@ -1143,8 +1152,9 @@ fn gen_ed25519(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate an Ed25519 key for label "([^"]+)" again$"#)]
+#[when(expr = "I generate an Ed25519 key for label {string} again")]
 fn gen_ed25519_again(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let ed25519 = fx.ed25519(&label, Ed25519Spec::new());
     world.ed25519_pkcs8_pem_2 = Some(ed25519.private_key_pkcs8_pem().to_string());
@@ -1153,8 +1163,9 @@ fn gen_ed25519_again(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate another Ed25519 key for label "([^"]+)"$"#)]
+#[when(expr = "I generate another Ed25519 key for label {string}")]
 fn gen_ed25519_second(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let ed25519 = fx.ed25519(&label, Ed25519Spec::new());
     world.ed25519_pkcs8_pem_2 = Some(ed25519.private_key_pkcs8_pem().to_string());
@@ -1561,8 +1572,9 @@ fn ed25519_kids_identical(world: &mut UselessWorld) {
 // =============================================================================
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate an ECDSA ES256 key for label "([^"]+)"$"#)]
+#[when(expr = "I generate an ECDSA ES256 key for label {string}")]
 fn gen_ecdsa_es256(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let ecdsa = fx.ecdsa(&label, EcdsaSpec::es256());
 
@@ -1575,8 +1587,9 @@ fn gen_ecdsa_es256(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate an ECDSA ES256 key for label "([^"]+)" again$"#)]
+#[when(expr = "I generate an ECDSA ES256 key for label {string} again")]
 fn gen_ecdsa_es256_again(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let ecdsa = fx.ecdsa(&label, EcdsaSpec::es256());
     world.ecdsa_pkcs8_pem_2 = Some(ecdsa.private_key_pkcs8_pem().to_string());
@@ -1585,8 +1598,9 @@ fn gen_ecdsa_es256_again(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate another ECDSA ES256 key for label "([^"]+)"$"#)]
+#[when(expr = "I generate another ECDSA ES256 key for label {string}")]
 fn gen_ecdsa_es256_second(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let ecdsa = fx.ecdsa(&label, EcdsaSpec::es256());
     world.ecdsa_pkcs8_pem_2 = Some(ecdsa.private_key_pkcs8_pem().to_string());
@@ -1595,8 +1609,9 @@ fn gen_ecdsa_es256_second(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate an ECDSA ES384 key for label "([^"]+)"$"#)]
+#[when(expr = "I generate an ECDSA ES384 key for label {string}")]
 fn gen_ecdsa_es384(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let ecdsa = fx.ecdsa(&label, EcdsaSpec::es384());
 
@@ -1609,8 +1624,9 @@ fn gen_ecdsa_es384(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate an ECDSA ES384 key for label "([^"]+)" again$"#)]
+#[when(expr = "I generate an ECDSA ES384 key for label {string} again")]
 fn gen_ecdsa_es384_again(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let ecdsa = fx.ecdsa(&label, EcdsaSpec::es384());
     world.ecdsa_pkcs8_pem_2 = Some(ecdsa.private_key_pkcs8_pem().to_string());
@@ -1619,8 +1635,9 @@ fn gen_ecdsa_es384_again(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate another ECDSA ES384 key for label "([^"]+)"$"#)]
+#[when(expr = "I generate another ECDSA ES384 key for label {string}")]
 fn gen_ecdsa_es384_second(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let ecdsa = fx.ecdsa(&label, EcdsaSpec::es384());
     world.ecdsa_pkcs8_pem_2 = Some(ecdsa.private_key_pkcs8_pem().to_string());
@@ -4739,8 +4756,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 // --- API key steps ---
 
 #[cfg(feature = "uk-token")]
-#[when(regex = r#"^I generate an API key token for label "([^"]+)"$"#)]
+#[when(expr = "I generate an API key token for label {string}")]
 fn gen_token_apikey(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let token = fx.token(&label, TokenSpec::api_key());
     world.token_value_1 = Some(token.value().to_string());
@@ -4749,8 +4767,9 @@ fn gen_token_apikey(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-token")]
-#[when(regex = r#"^I generate an API key token for label "([^"]+)" again$"#)]
+#[when(expr = "I generate an API key token for label {string} again")]
 fn gen_token_apikey_again(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let token = fx.token(&label, TokenSpec::api_key());
     world.token_value_2 = Some(token.value().to_string());
@@ -4758,8 +4777,9 @@ fn gen_token_apikey_again(world: &mut UselessWorld, label: String) {
 }
 
 #[cfg(feature = "uk-token")]
-#[when(regex = r#"^I generate another API key token for label "([^"]+)"$"#)]
+#[when(expr = "I generate another API key token for label {string}")]
 fn gen_token_apikey_second(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let token = fx.token(&label, TokenSpec::api_key());
     world.token_value_2 = Some(token.value().to_string());
@@ -6453,8 +6473,9 @@ fn rustcrypto_signature_identical_to_recorded(world: &mut UselessWorld) {
 // =============================================================================
 
 #[cfg(feature = "uk-bdd-keys")]
-#[when(regex = r#"^I generate another HMAC HS256 secret for label "([^"]+)"$"#)]
+#[when(expr = "I generate another HMAC HS256 secret for label {string}")]
 fn gen_hmac_hs256_second(world: &mut UselessWorld, label: String) {
+    let label = label::from_step(label);
     let fx = world.factory.as_ref().expect("factory not set");
     let secret = fx.hmac(&label, HmacSpec::hs256());
     world.hmac_secret_2 = Some(secret.secret_bytes().to_vec());
@@ -6701,5 +6722,13 @@ fn hostname_mismatch_leaf_der_matches_recorded(world: &mut UselessWorld) {
 
 /// Execute the BDD suite from the selected test harness.
 pub async fn run() {
+    // A partial build intentionally omits step definitions. The complete
+    // suite must execute every scenario, including edge cases for labels.
+    #[cfg(feature = "uk-all")]
+    UselessWorld::cucumber()
+        .fail_on_skipped()
+        .run_and_exit("features")
+        .await;
+    #[cfg(not(feature = "uk-all"))]
     UselessWorld::run("features").await;
 }

@@ -4,8 +4,8 @@ use arbitrary::Arbitrary;
 use libfuzzer_sys::fuzz_target;
 
 use uselesskey::{
-    EcdsaFactoryExt, EcdsaSpec, Ed25519FactoryExt, Ed25519Spec, Factory, HmacFactoryExt,
-    HmacSpec, Seed, TokenFactoryExt, TokenSpec,
+    EcdsaFactoryExt, EcdsaSpec, Ed25519FactoryExt, Ed25519Spec, Factory, HmacFactoryExt, HmacSpec,
+    Seed, TokenFactoryExt, TokenSpec,
 };
 
 /// Verify that generating multiple key types on the same Factory
@@ -28,7 +28,7 @@ fuzz_target!(|input: StabilityInput| {
     let seed = Seed::new(input.seed);
 
     // --- Pass 1: generate in one order ---
-    let fx1 = Factory::deterministic(seed.clone());
+    let fx1 = Factory::deterministic(seed);
     let results_1 = if input.order_bits & 1 == 0 {
         generate_forward(&fx1, &input.label_a, &input.label_b)
     } else {

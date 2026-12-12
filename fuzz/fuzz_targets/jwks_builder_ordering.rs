@@ -63,9 +63,13 @@ fuzz_target!(|input: Input| {
 
     // JSON must be valid
     let json = jwks1.to_string();
-    let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
-    assert_eq!(
-        parsed["keys"].as_array().unwrap().len(),
-        input.keys.len()
-    );
+    let parsed = serde_json::from_str::<serde_json::Value>(&json);
+    let keys = parsed
+        .as_ref()
+        .ok()
+        .and_then(|value| value["keys"].as_array());
+    assert_eq!(keys.map(Vec::len), Some(input.keys.len()));
+    for (key, kid) in keys.into_iter().flatten().zip(kids) {
+        assert_eq!(key["kid"].as_str(), Some(kid));
+    }
 });

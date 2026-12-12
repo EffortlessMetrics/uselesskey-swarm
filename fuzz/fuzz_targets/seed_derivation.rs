@@ -32,7 +32,7 @@ fuzz_target!(|input: SeedDerivationInput| {
     // Different label should not panic (collision possible, just test stability).
     let id_alt_label = ArtifactId::new(
         "fuzz",
-        &format!("{}-alt", input.label),
+        format!("{}-alt", input.label),
         &input.spec_bytes,
         &input.variant,
         DerivationVersion::V1,
@@ -44,7 +44,7 @@ fuzz_target!(|input: SeedDerivationInput| {
         "fuzz",
         &input.label,
         &input.spec_bytes,
-        &format!("{}-alt", input.variant),
+        format!("{}-alt", input.variant),
         DerivationVersion::V1,
     );
     let _ = derive_seed(&master, &id_alt_variant);

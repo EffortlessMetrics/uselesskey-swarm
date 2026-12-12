@@ -4,7 +4,7 @@ use arbitrary::Arbitrary;
 use libfuzzer_sys::fuzz_target;
 
 use uselesskey_jwk::{
-    AnyJwk, EcPublicJwk, JwksBuilder, Jwks, OctJwk, OkpPublicJwk, PrivateJwk, PublicJwk,
+    AnyJwk, EcPublicJwk, Jwks, JwksBuilder, OctJwk, OkpPublicJwk, PrivateJwk, PublicJwk,
     RsaPublicJwk,
 };
 
@@ -16,10 +16,26 @@ struct JwkSerdeInput {
 
 #[derive(Arbitrary, Debug)]
 enum FuzzJwkKey {
-    Rsa { kid: String, n: String, alg_idx: u8 },
-    Ec { kid: String, x: String, y: String, crv_idx: u8 },
-    Okp { kid: String, x: String },
-    Oct { kid: String, k: String, alg_idx: u8 },
+    Rsa {
+        kid: String,
+        n: String,
+        alg_idx: u8,
+    },
+    Ec {
+        kid: String,
+        x: String,
+        y: String,
+        crv_idx: u8,
+    },
+    Okp {
+        kid: String,
+        x: String,
+    },
+    Oct {
+        kid: String,
+        k: String,
+        alg_idx: u8,
+    },
 }
 
 fuzz_target!(|input: JwkSerdeInput| {
@@ -67,12 +83,7 @@ fuzz_target!(|input: JwkSerdeInput| {
                 builder.push_public(jwk.clone());
                 jwks_manual.keys.push(AnyJwk::Public(jwk));
             }
-            FuzzJwkKey::Ec {
-                kid,
-                x,
-                y,
-                crv_idx,
-            } => {
+            FuzzJwkKey::Ec { kid, x, y, crv_idx } => {
                 let crv = ec_crvs[*crv_idx as usize % ec_crvs.len()];
                 let alg = if crv == "P-256" { "ES256" } else { "ES384" };
                 let jwk = PublicJwk::Ec(EcPublicJwk {

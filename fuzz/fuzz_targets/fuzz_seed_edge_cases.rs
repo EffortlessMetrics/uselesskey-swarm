@@ -21,16 +21,30 @@ fuzz_target!(|input: SeedEdgeInput| {
 
     // --- Empty seed ---
     let zero_seed = Seed::new([0u8; 32]);
-    let id = ArtifactId::new("fuzz:seed-edge", &input.label, b"spec", "v", DerivationVersion::V1);
+    let id = ArtifactId::new(
+        "fuzz:seed-edge",
+        &input.label,
+        b"spec",
+        "v",
+        DerivationVersion::V1,
+    );
     let d1 = derive_seed(&zero_seed, &id);
     let d2 = derive_seed(&zero_seed, &id);
-    assert_eq!(d1.bytes(), d2.bytes(), "all-zeros seed must be deterministic");
+    assert_eq!(
+        d1.bytes(),
+        d2.bytes(),
+        "all-zeros seed must be deterministic"
+    );
 
     // --- All 0xFF seed ---
     let ff_seed = Seed::new([0xFF; 32]);
     let d3 = derive_seed(&ff_seed, &id);
     let d4 = derive_seed(&ff_seed, &id);
-    assert_eq!(d3.bytes(), d4.bytes(), "all-0xFF seed must be deterministic");
+    assert_eq!(
+        d3.bytes(),
+        d4.bytes(),
+        "all-0xFF seed must be deterministic"
+    );
 
     // Zero and 0xFF seeds must produce different derivations.
     assert_ne!(d1.bytes(), d3.bytes(), "all-zeros vs all-0xFF must differ");
@@ -45,11 +59,7 @@ fuzz_target!(|input: SeedEdgeInput| {
     assert_eq!(d5.bytes(), d6.bytes(), "fuzz seed must be deterministic");
 
     // --- Very long seed input via from_env_value (hashed to 32 bytes) ---
-    let long_input: String = input
-        .raw_seed
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let long_input: String = input.raw_seed.iter().map(|b| format!("{b:02x}")).collect();
     if let Ok(parsed) = Seed::from_env_value(&long_input) {
         let d7 = derive_seed(&parsed, &id);
         let d8 = derive_seed(&parsed, &id);
