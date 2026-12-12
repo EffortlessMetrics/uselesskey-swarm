@@ -53,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- X.509 chain generation reports unsupported key sizes, unencodable dates,
+  and signing failures through `try_x509_chain` and `try_negative`. The
+  existing helpers expose `generation_error()` and empty material on failure.
+  TLS bundle generation returns the error before writing broken chain files.
+
 - `near_miss_tampered_payload()` now keeps the original signed headers and
   changes only the delivered body. Versions 0.9.1 and 0.10.0 signed the changed
   body again. Update snapshots of this negative fixture. Valid
