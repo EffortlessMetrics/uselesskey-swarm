@@ -2814,16 +2814,16 @@ mod tests {
             .find(
                 "          echo \"$JACTIONLINT_SHA256  $install_dir/$archive\" | sha256sum --check --status\n",
             )
-            .expect("archive checksum must be verified");
+            .context("archive checksum must be verified")?;
         let extract = job
             .find("tar --extract --gzip --file \"$install_dir/$archive\" --directory \"$install_dir\"")
-            .expect("verified archive must be extracted");
+            .context("verified archive must be extracted")?;
         let expose = job
             .find("printf 'executable=%s\\n' \"$install_dir/jactionlint\" >> \"$GITHUB_OUTPUT\"")
-            .expect("only the verified executable may be exposed");
+            .context("only the verified executable may be exposed")?;
         let lint = job
             .find("uses: jdx/jactionlint@")
-            .expect("semantic lint action must remain");
+            .context("semantic lint action must remain")?;
         assert!(
             verify < extract && extract < expose && expose < lint,
             "checksum verification must precede extraction, exposure and execution"
@@ -2900,6 +2900,7 @@ mod tests {
             "cargo test -p xtask routed_",
             "cargo test -p xtask workflow_validation_uses_pinned_offline_jactionlint",
             "cargo test -p xtask workflow_hygiene_guard",
+            "cargo xtask no-panic check",
             "bash ci/check-bare-self-hosted.sh .github/workflows",
         ] {
             let step = format!("        run: {command}");
