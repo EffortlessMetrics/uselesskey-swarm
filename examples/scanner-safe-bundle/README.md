@@ -18,11 +18,11 @@ cargo run -p uselesskey-cli -- export k8s \
   --bundle-dir target/uselesskey-bundle \
   --name uselesskey-fixtures \
   --namespace tests \
-  --out target/uselesskey-bundle/secret.yaml
+  --out target/uselesskey-exports/secret.yaml
 
 cargo run -p uselesskey-cli -- export vault-kv-json \
   --bundle-dir target/uselesskey-bundle \
-  --out target/uselesskey-bundle/kv-v2.json
+  --out target/uselesskey-exports/kv-v2.json
 ```
 
 ## Reference Files

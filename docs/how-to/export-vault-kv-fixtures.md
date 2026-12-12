@@ -34,7 +34,7 @@ fixture payloads.
 ```bash
 uselesskey export vault-kv-json \
   --bundle-dir target/uselesskey-bundle \
-  --out target/uselesskey-bundle/kv-v2.json
+  --out target/uselesskey-exports/kv-v2.json
 ```
 
 The export reads the bundle's artifact set, collects each artifact's

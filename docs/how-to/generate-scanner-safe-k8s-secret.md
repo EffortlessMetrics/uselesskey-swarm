@@ -31,11 +31,11 @@ uselesskey export k8s \
   --bundle-dir target/uselesskey-bundle \
   --name uselesskey-fixtures \
   --namespace tests \
-  --out target/uselesskey-bundle/secret.yaml
+  --out target/uselesskey-exports/secret.yaml
 
 uselesskey export vault-kv-json \
   --bundle-dir target/uselesskey-bundle \
-  --out target/uselesskey-bundle/kv-v2.json
+  --out target/uselesskey-exports/kv-v2.json
 ```
 
 Keep `secret.yaml` and `kv-v2.json` under `target/`. They are generated
@@ -43,7 +43,7 @@ handoff payloads, not committed fixtures.
 
 ## Positive platform test
 
-Use `target/uselesskey-bundle/secret.yaml` to test Kubernetes Secret loading,
+Use `target/uselesskey-exports/secret.yaml` to test Kubernetes Secret loading,
 YAML parsing, key naming, mount wiring, or CI handoff logic. The positive case
 should prove that platform plumbing can consume the Secret-shaped payload.
 
