@@ -253,7 +253,7 @@ fn run_with_matrix(
     let mut receipt = ExternalAdoptionSmokeReceipt {
         schema_version: 1,
         status: "running".to_string(),
-        generated_at: chrono::Utc::now().to_rfc3339(),
+        generated_at: crate::dates::timestamp()?,
         git_sha: git_head_sha().ok(),
         mode: if options.version.is_some() {
             SmokeMode::Version

@@ -24,6 +24,7 @@ mod claim_proof;
 mod claim_report;
 mod closeout;
 mod contract_packs;
+mod dates;
 mod doc_artifacts;
 mod docs_sync;
 mod doctor;
@@ -1672,15 +1673,22 @@ struct PublishCrateState {
 ///
 /// Returns `None` if parsing fails (caller falls back to exponential backoff).
 fn parse_retry_after(stderr: &str) -> Option<u64> {
+    retry_wait_at(stderr, time::OffsetDateTime::now_utc())
+}
+
+fn retry_wait_at(stderr: &str, now: time::OffsetDateTime) -> Option<u64> {
     let re = regex::Regex::new(
         r"try again after ([A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT)",
     )
     .ok()?;
     let caps = re.captures(stderr)?;
     let timestamp_str = caps.get(1)?.as_str();
-    let retry_at = chrono::DateTime::parse_from_rfc2822(timestamp_str).ok()?;
-    let now = chrono::Utc::now();
-    let delta = retry_at.signed_duration_since(now).num_seconds();
+    let retry_at = time::OffsetDateTime::parse(
+        timestamp_str,
+        &time::format_description::well_known::Rfc2822,
+    )
+    .ok()?;
+    let delta = (retry_at - now).whole_seconds();
     // Add 15s buffer; minimum 5s wait
     let wait = (delta + 15).max(5) as u64;
     Some(wait)
@@ -2323,7 +2331,7 @@ fn pr_lite(format: PrLiteFormat) -> Result<()> {
         read_optional_ripr_pr_json(&workspace_root.join(RIPR_PR_DIR).join("repo-exposure.json"))?;
     let impacted =
         impacted_evidence_report_with_ripr(&base_ref, &changed_paths, ripr_json.as_ref());
-    let mut receipt = pr_lite_receipt(&base_ref, changed_paths, &impacted);
+    let mut receipt = pr_lite_receipt(&base_ref, changed_paths, &impacted)?;
 
     let result = run_pr_lite_steps(&workspace_root, &plan, &impacted, &mut receipt);
     receipt.status = if receipt.steps.iter().any(|step| step.status == "failed") {
@@ -2346,11 +2354,11 @@ fn pr_lite_receipt(
     base_ref: &str,
     changed_paths: Vec<String>,
     impacted: &ImpactedEvidenceReport,
-) -> PrLiteReceipt {
-    PrLiteReceipt {
+) -> Result<PrLiteReceipt> {
+    Ok(PrLiteReceipt {
         schema_version: 1,
         status: "running".to_string(),
-        generated_at: chrono::Utc::now().to_rfc3339(),
+        generated_at: crate::dates::timestamp()?,
         git_sha: git_head_sha().ok(),
         base: base_ref.to_string(),
         changed_paths,
@@ -2363,7 +2371,7 @@ fn pr_lite_receipt(
             "target/xtask/impacted-evidence/latest.json".to_string(),
         ],
         claim_boundary: PR_LITE_CLAIM_BOUNDARY.to_vec(),
-    }
+    })
 }
 
 fn pr_lite_heavy_routing(impacted: &ImpactedEvidenceReport) -> PrLiteHeavyRouting {
@@ -3176,7 +3184,7 @@ fn release_evidence(
     } else {
         release_evidence_steps_minor()
     };
-    let mut receipt = release_evidence_receipt(version, dry_run, &steps, patch);
+    let mut receipt = release_evidence_receipt(version, dry_run, &steps, patch)?;
 
     if dry_run {
         write_release_evidence_artifacts(out_dir, &receipt, summary)?;
@@ -3243,7 +3251,7 @@ fn release_evidence_receipt(
     dry_run: bool,
     steps: &[ReleaseEvidenceStep],
     patch: bool,
-) -> ReleaseEvidenceReceipt {
+) -> Result<ReleaseEvidenceReceipt> {
     let artifacts = steps
         .iter()
         .flat_map(|step| step.artifacts.iter().copied())
@@ -3252,13 +3260,13 @@ fn release_evidence_receipt(
         .into_iter()
         .collect::<Vec<_>>();
 
-    ReleaseEvidenceReceipt {
+    Ok(ReleaseEvidenceReceipt {
         schema_version: 1,
         lane: "release-evidence".to_string(),
         lane_mode: if patch { "patch" } else { "minor" }.to_string(),
         version: version.trim().to_string(),
         dry_run,
-        generated_at: chrono::Utc::now().to_rfc3339(),
+        generated_at: crate::dates::timestamp()?,
         git_sha: git_head_sha().ok(),
         commands: steps
             .iter()
@@ -3279,7 +3287,7 @@ fn release_evidence_receipt(
             .collect(),
         artifacts,
         claim_boundary: RELEASE_EVIDENCE_CLAIM_BOUNDARY.to_vec(),
-    }
+    })
 }
 
 fn run_release_evidence_step(step: &ReleaseEvidenceStep) -> Result<()> {
@@ -7355,7 +7363,7 @@ mod tests {
     }
 
     #[test]
-    fn release_evidence_dry_run_plans_release_gates() {
+    fn release_evidence_dry_run_plans_release_gates() -> Result<()> {
         let steps = release_evidence_steps_minor();
         let names = steps.iter().map(|step| step.name).collect::<BTreeSet<_>>();
 
@@ -7382,7 +7390,7 @@ mod tests {
             assert!(names.contains(expected), "missing release gate {expected}");
         }
 
-        let receipt = release_evidence_receipt("0.7.0", true, &steps, false);
+        let receipt = release_evidence_receipt("0.7.0", true, &steps, false)?;
         assert_eq!(receipt.version, "0.7.0");
         assert!(receipt.dry_run);
         assert_eq!(receipt.lane_mode, "minor");
@@ -7418,12 +7426,13 @@ mod tests {
         assert!(receipt.artifacts.contains(
             &"target/release-evidence/webhook/webhook-contract-pack-proof.md".to_string()
         ));
+        Ok(())
     }
 
     #[test]
-    fn release_evidence_markdown_summarizes_commands_and_boundaries() {
+    fn release_evidence_markdown_summarizes_commands_and_boundaries() -> Result<()> {
         let steps = release_evidence_steps_minor();
-        let receipt = release_evidence_receipt("0.7.0", true, &steps, false);
+        let receipt = release_evidence_receipt("0.7.0", true, &steps, false)?;
         let markdown = render_release_evidence_markdown(&receipt);
 
         assert!(markdown.contains("Version: `0.7.0`"));
@@ -7432,12 +7441,13 @@ mod tests {
             markdown
                 .contains("release evidence does not make uselesskey production key management")
         );
+        Ok(())
     }
 
     #[test]
-    fn release_evidence_summary_highlights_public_promises() {
+    fn release_evidence_summary_highlights_public_promises() -> Result<()> {
         let steps = release_evidence_steps_minor();
-        let receipt = release_evidence_receipt("0.7.0", true, &steps, false);
+        let receipt = release_evidence_receipt("0.7.0", true, &steps, false)?;
         let markdown = render_release_evidence_summary_markdown(&receipt);
 
         assert!(markdown.contains("Rust 1.95 scanner-safe fixture platform release"));
@@ -7448,6 +7458,7 @@ mod tests {
         assert!(markdown.contains("Webhook contract-pack proof"));
         assert!(markdown.contains("Pending RC execution"));
         assert!(markdown.contains("not production key management"));
+        Ok(())
     }
 
     #[test]
@@ -7572,23 +7583,25 @@ mod tests {
     }
 
     #[test]
-    fn release_evidence_patch_receipt_records_patch_mode() {
+    fn release_evidence_patch_receipt_records_patch_mode() -> Result<()> {
         let steps = release_evidence_steps_patch();
-        let receipt = release_evidence_receipt("0.7.1", true, &steps, true);
+        let receipt = release_evidence_receipt("0.7.1", true, &steps, true)?;
         assert_eq!(receipt.lane, "release-evidence");
         assert_eq!(receipt.lane_mode, "patch");
         assert!(receipt.dry_run);
         assert!(receipt.commands.iter().all(|cmd| cmd.status == "planned"));
+        Ok(())
     }
 
     #[test]
-    fn release_evidence_patch_summary_announces_patch_lane() {
+    fn release_evidence_patch_summary_announces_patch_lane() -> Result<()> {
         let steps = release_evidence_steps_patch();
-        let receipt = release_evidence_receipt("0.7.1", true, &steps, true);
+        let receipt = release_evidence_receipt("0.7.1", true, &steps, true)?;
         let markdown = render_release_evidence_summary_markdown(&receipt);
         assert!(markdown.contains("Patch-mode evidence lane"));
         assert!(markdown.contains("Crates.io install smoke"));
         assert!(markdown.contains("Scanner-safe reference"));
+        Ok(())
     }
 
     #[test]
@@ -8921,15 +8934,9 @@ uselesskey = { version = "0.4.0", features = ["rsa"] }
 
     #[test]
     fn parse_retry_after_valid_timestamp() {
-        // Use a future timestamp to get a positive wait
-        let future = chrono::Utc::now() + chrono::Duration::seconds(60);
-        let ts = future.format("%a, %d %b %Y %H:%M:%S GMT").to_string();
-        let stderr = format!("Please try again after {ts}");
-        let wait = parse_retry_after(&stderr);
-        assert!(wait.is_some(), "should parse valid timestamp");
-        let w = wait.unwrap();
-        // ~60s + 15s buffer = ~75s, allow some clock drift
-        assert!((60..=90).contains(&w), "expected ~75s wait, got {w}s");
+        let stderr = "Please try again after Sun, 08 Mar 2026 06:57:08 GMT";
+        let now = time::macros::datetime!(2026-03-08 06:56:08 UTC);
+        assert_eq!(retry_wait_at(stderr, now), Some(75));
     }
 
     #[test]
@@ -8946,17 +8953,9 @@ uselesskey = { version = "0.4.0", features = ["rsa"] }
 
     #[test]
     fn parse_retry_after_past_timestamp_clamps_to_minimum() {
-        // A past timestamp should still return at least 5s (our minimum)
-        let past = chrono::Utc::now() - chrono::Duration::seconds(300);
-        let ts = past.format("%a, %d %b %Y %H:%M:%S GMT").to_string();
-        let stderr = format!("Please try again after {ts}");
-        let wait = parse_retry_after(&stderr);
-        assert!(wait.is_some());
-        assert_eq!(
-            wait.unwrap(),
-            5,
-            "past timestamp should clamp to 5s minimum"
-        );
+        let stderr = "Please try again after Sun, 08 Mar 2026 06:57:08 GMT";
+        let now = time::macros::datetime!(2026-03-08 07:02:08 UTC);
+        assert_eq!(retry_wait_at(stderr, now), Some(5));
     }
 
     #[test]
@@ -9418,9 +9417,10 @@ uselesskey = { version = "0.4.0", features = ["rsa"] }
     }
 
     #[test]
-    fn pr_lite_markdown_distinguishes_local_and_hosted_evidence() {
+    fn pr_lite_markdown_distinguishes_local_and_hosted_evidence() -> Result<()> {
         let impacted = pr_lite_test_impacted_report();
-        let mut receipt = pr_lite_receipt("origin/main", impacted.changed_paths.clone(), &impacted);
+        let mut receipt =
+            pr_lite_receipt("origin/main", impacted.changed_paths.clone(), &impacted)?;
         receipt.status = "pass".to_string();
         pr_lite_skip(
             &mut receipt,
@@ -9435,6 +9435,7 @@ uselesskey = { version = "0.4.0", features = ["rsa"] }
         assert!(markdown.contains("Status: `pass`"));
         assert!(markdown.contains("Hosted-Only Evidence"));
         assert!(markdown.contains("not full hosted proof"));
+        Ok(())
     }
 
     #[test]

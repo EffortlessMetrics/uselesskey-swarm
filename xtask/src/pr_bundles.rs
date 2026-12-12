@@ -7,7 +7,6 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 use anyhow::{Context, Result, bail};
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::target_output;
@@ -372,7 +371,7 @@ pub fn snapshot_cmd(cmd: &SnapshotCommand) -> Result<BundleSnapshot> {
         })
         .collect::<Result<Vec<_>>>()?;
     let snapshot = BundleSnapshot {
-        captured_at: Utc::now().to_rfc3339(),
+        captured_at: crate::dates::timestamp()?,
         repository: repo,
         open_pull_requests: open,
         closed_pull_requests: closed,

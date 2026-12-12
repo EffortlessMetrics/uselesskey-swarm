@@ -8,8 +8,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::dates::{parse_date, today};
 use anyhow::{Context, Result, bail};
-use chrono::NaiveDate;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -99,10 +99,6 @@ fn write_outputs(name: &str, json: &serde_json::Value, markdown: &str) -> Result
         .with_context(|| format!("write {json_path}"))?;
     fs::write(&md_path, markdown).with_context(|| format!("write {md_path}"))?;
     Ok(())
-}
-
-fn today() -> NaiveDate {
-    chrono::Utc::now().date_naive()
 }
 
 // =============================================================================
@@ -383,7 +379,7 @@ pub fn check_no_panic_family() -> Result<()> {
         if !matched[idx] {
             stale.push(entry);
         }
-        if let Ok(d) = NaiveDate::parse_from_str(&entry.expires, "%Y-%m-%d") {
+        if let Ok(d) = parse_date(&entry.expires) {
             if d < now {
                 expired.push(entry);
             }
@@ -539,7 +535,7 @@ pub fn no_panic_baseline(reset: bool) -> Result<()> {
 
     let baseline = NoPanicBaseline {
         schema_version: Some("1.0".into()),
-        generated_at: Some(today().format("%Y-%m-%d").to_string()),
+        generated_at: Some(today().to_string()),
         generated_by: Some(if reset {
             "cargo xtask no-panic baseline --reset".into()
         } else {
@@ -622,8 +618,8 @@ pub fn no_panic_propose() -> Result<()> {
 }
 
 fn stub_expiry() -> String {
-    let d = today() + chrono::Duration::days(180);
-    d.format("%Y-%m-%d").to_string()
+    let d = today() + time::Duration::days(180);
+    d.to_string()
 }
 
 fn escape_toml(s: &str) -> String {
@@ -1022,7 +1018,7 @@ pub fn check_file_policy() -> Result<()> {
 
     for entry in &config.allow {
         if let Some(exp) = &entry.expires {
-            match NaiveDate::parse_from_str(exp, "%Y-%m-%d") {
+            match parse_date(exp) {
                 Ok(d) if d < now => expired.push(entry),
                 Err(e) => bail!(
                     "file-policy entry kind={} owner={}: invalid expires `{}`: {}",
@@ -1438,7 +1434,7 @@ fn validate_negative_fixture_policy(
     if policy.owner.trim().is_empty() {
         errors.push(format!("{NEGATIVE_FIXTURES_TOML}: owner is required"));
     }
-    if NaiveDate::parse_from_str(&policy.updated, "%Y-%m-%d").is_err() {
+    if parse_date(&policy.updated).is_err() {
         errors.push(format!(
             "{NEGATIVE_FIXTURES_TOML}: updated must be ISO date YYYY-MM-DD, got `{}`",
             policy.updated
@@ -2060,7 +2056,7 @@ pub fn check_lint_policy() -> Result<()> {
         let debt: ClippyDebt = read_toml(CLIPPY_DEBT_TOML)?;
         let now = today();
         for e in &debt.debt {
-            match NaiveDate::parse_from_str(&e.expires, "%Y-%m-%d") {
+            match parse_date(&e.expires) {
                 Ok(d) if d < now => {
                     errors.push(format!("clippy-debt `{}` expired {}", e.id, e.expires))
                 }

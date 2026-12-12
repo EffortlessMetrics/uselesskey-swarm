@@ -3,7 +3,6 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::target_output;
@@ -103,7 +102,7 @@ pub(crate) fn run(root: &Path, options: MergeQueueOptions) -> Result<()> {
         Some(path) => read_runs_json(path)?,
         None => fetch_runs(&options)?,
     };
-    let receipt = evaluate_runs(&runs, &options);
+    let receipt = evaluate_runs(&runs, &options)?;
 
     let out_path = root.join(&options.out);
     if let Some(parent) = out_path.parent() {
@@ -171,7 +170,7 @@ fn parse_runs_json(text: &str) -> Result<Vec<WorkflowRun>> {
     serde_json::from_str(text).context("run list JSON must be an array of workflow runs")
 }
 
-fn evaluate_runs(runs: &[WorkflowRun], options: &MergeQueueOptions) -> MergeQueueReceipt {
+fn evaluate_runs(runs: &[WorkflowRun], options: &MergeQueueOptions) -> Result<MergeQueueReceipt> {
     let latest = runs
         .iter()
         .find(|run| run.workflow_name == "EM CI Routed Rust" && run.event == "push")
@@ -226,10 +225,10 @@ fn evaluate_runs(runs: &[WorkflowRun], options: &MergeQueueOptions) -> MergeQueu
         ),
     };
 
-    MergeQueueReceipt {
+    Ok(MergeQueueReceipt {
         schema_version: "1.0",
         generated_by: "cargo xtask check-merge-queue",
-        checked_at: Utc::now().to_rfc3339(),
+        checked_at: crate::dates::timestamp()?,
         repository: options.repo.clone(),
         main_branch: options.main_branch.clone(),
         urgent_ci_repair: options.urgent_ci_repair,
@@ -243,7 +242,7 @@ fn evaluate_runs(runs: &[WorkflowRun], options: &MergeQueueOptions) -> MergeQueu
             "It does not replace Uselesskey Rust Small Result or Source of Truth Advisory.",
             "It does not move release, publish, signing, tag, GitHub release, crates.io, or source-sync authority.",
         ],
-    }
+    })
 }
 
 fn is_live(status: &str) -> bool {
@@ -306,8 +305,8 @@ mod tests {
     }
 
     #[test]
-    fn holds_when_latest_main_proof_is_live() {
-        let receipt = evaluate_runs(&[run("in_progress", "")], &options());
+    fn holds_when_latest_main_proof_is_live() -> Result<()> {
+        let receipt = evaluate_runs(&[run("in_progress", "")], &options())?;
 
         assert_eq!(receipt.decision, MergeQueueDecision::Hold);
         assert_eq!(
@@ -319,43 +318,47 @@ mod tests {
                 .required_action
                 .contains("wait for Uselesskey Main Full Gate")
         );
+        Ok(())
     }
 
     #[test]
-    fn urgent_ci_repair_override_allows_live_main_proof() {
+    fn urgent_ci_repair_override_allows_live_main_proof() -> Result<()> {
         let mut opts = options();
         opts.urgent_ci_repair = true;
-        let receipt = evaluate_runs(&[run("in_progress", "")], &opts);
+        let receipt = evaluate_runs(&[run("in_progress", "")], &opts)?;
 
         assert_eq!(receipt.decision, MergeQueueDecision::Pass);
         assert!(receipt.merge_blockers.is_empty());
         assert!(receipt.reason.contains("urgent CI repair override"));
+        Ok(())
     }
 
     #[test]
-    fn passes_when_latest_main_proof_is_green() {
-        let receipt = evaluate_runs(&[run("completed", "success")], &options());
+    fn passes_when_latest_main_proof_is_green() -> Result<()> {
+        let receipt = evaluate_runs(&[run("completed", "success")], &options())?;
 
         assert_eq!(receipt.decision, MergeQueueDecision::Pass);
         assert!(receipt.merge_blockers.is_empty());
+        Ok(())
     }
 
     #[test]
-    fn investigates_when_latest_main_proof_failed() {
-        let receipt = evaluate_runs(&[run("completed", "failure")], &options());
+    fn investigates_when_latest_main_proof_failed() -> Result<()> {
+        let receipt = evaluate_runs(&[run("completed", "failure")], &options())?;
 
         assert_eq!(receipt.decision, MergeQueueDecision::Investigate);
         assert_eq!(
             receipt.merge_blockers,
             vec!["latest main routed Rust proof is not green"]
         );
+        Ok(())
     }
 
     #[test]
     fn ignores_pull_request_runs_when_finding_main_push_proof() -> Result<()> {
         let mut pr_run = run("in_progress", "");
         pr_run.event = "pull_request".to_string();
-        let receipt = evaluate_runs(&[pr_run, run("completed", "success")], &options());
+        let receipt = evaluate_runs(&[pr_run, run("completed", "success")], &options())?;
 
         assert_eq!(receipt.decision, MergeQueueDecision::Pass);
         let latest_main_rust_run = receipt

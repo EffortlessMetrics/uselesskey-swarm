@@ -66,7 +66,7 @@ pub fn run(root: &Path, options: RunOptions) -> Result<()> {
     let mut receipt = AdoptionRegressionReceipt {
         schema_version: 1,
         status: "running".to_string(),
-        generated_at: chrono::Utc::now().to_rfc3339(),
+        generated_at: crate::dates::timestamp()?,
         git_sha: git_head_sha().ok(),
         steps: Vec::new(),
         artifacts: receipt_artifacts(options.external),

@@ -146,7 +146,7 @@ fn run_claim(root: &Path, ledger: &ClaimLedger, claim_id: &str) -> Result<ClaimP
         title: claim.title.clone(),
         claim_status: claim.status.clone(),
         status: "running".to_string(),
-        generated_at: chrono::Utc::now().to_rfc3339(),
+        generated_at: crate::dates::timestamp()?,
         git_sha: git_head_sha().ok(),
         boundary: claim.boundary.clone(),
         handlers: Vec::new(),
