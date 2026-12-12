@@ -7,6 +7,9 @@
 //!
 //! See `docs/NO_PANIC_POLICY.md` for the broader policy context.
 
+mod environment;
+
+pub use environment::with_test_env;
 use std::error::Error as StdError;
 use std::fmt;
 
@@ -150,72 +153,9 @@ pub fn require_ok<T, E: fmt::Display>(
     result.map_err(|e| TestError(format!("{msg}: {e}")))
 }
 
-/// Run a test with one environment variable set or removed, without mutating
-/// shared process state. Pass the exact name printed by `cargo test -- --list`.
-///
-/// The child uses the same test binary. The completion marker distinguishes
-/// a successful check from a filter matching zero tests after a rename.
-pub fn with_test_env(
-    test: &str,
-    key: &str,
-    value: Option<&str>,
-    check: impl FnOnce(&str) -> TestResult<()>,
-) -> TestResult<()> {
-    use std::{env, process::Command};
-
-    const CHILD: &str = "USELESSKEY_ISOLATED_TEST";
-    const DONE: &str = "uselesskey isolated check completed";
-    ensure!(
-        !key.eq_ignore_ascii_case(CHILD),
-        "reserved environment variable for the test runner"
-    );
-    if env::var(CHILD).as_deref() == Ok(test) {
-        ensure!(
-            env::var(key).ok().as_deref() == value,
-            "unexpected environment for {test}"
-        );
-        check(key)?;
-        println!("{DONE}");
-        return Ok(());
-    }
-
-    let mut child = Command::new(require_ok(env::current_exe(), "locate test binary")?);
-    child
-        .args(["--exact", test, "--nocapture"])
-        .env(CHILD, test);
-    match value {
-        Some(value) => child.env(key, value),
-        None => child.env_remove(key),
-    };
-    let output = require_ok(child.output(), "start isolated test")?;
-    ensure!(
-        output.status.success(),
-        "isolated test {test} failed ({}): {}",
-        output.status,
-        String::from_utf8_lossy(&output.stderr)
-    );
-    ensure!(
-        String::from_utf8_lossy(&output.stdout).contains(DONE),
-        "isolated test {test} did not run"
-    );
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn isolated_test_rejects_an_unmatched_filter() {
-        let result = with_test_env("absent_test_name", "USELESSKEY_UNUSED", None, |_| Ok(()));
-        assert!(result.is_err_and(|error| error.0.contains("did not run")));
-    }
-
-    #[test]
-    fn isolated_test_cannot_clear_its_child_marker() {
-        let result = with_test_env("unused", "uselesskey_isolated_test", None, |_| Ok(()));
-        assert!(result.is_err_and(|error| error.0.contains("reserved")));
-    }
 
     fn expect_error<T>(result: TestResult<T>, msg: &str) -> TestResult<TestError> {
         match result {
