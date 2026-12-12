@@ -6,7 +6,7 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 use serde_json::Value;
 use tempfile::tempdir;
-use uselesskey_test_support::{TestResult, ensure_eq, require_ok, require_some};
+use uselesskey_test_support::{TestResult, ensure, ensure_eq, require_ok, require_some};
 
 const WEBHOOK_SEED: &str = "webhook-profile-integration-seed";
 const WEBHOOK_LABEL: &str = "webhook-integration";
@@ -182,7 +182,7 @@ fn webhook_bundle_is_deterministic_and_verifiable() -> TestResult<()> {
     ] {
         let a = require_ok(fs::read(first_dir.join(relative)), "read first")?;
         let b = require_ok(fs::read(second_dir.join(relative)), "read second")?;
-        ensure_eq!(a, b);
+        ensure!(a == b, "inconsistent webhook output in {relative}");
     }
 
     let mut verify = require_ok(Command::cargo_bin("uselesskey"), "bin exists")?;

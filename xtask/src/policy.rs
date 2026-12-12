@@ -2702,8 +2702,48 @@ mod tests {
         Ok(())
     }
 
+    // Pin the job-level scalar. A comment, a step's run script, or a block of
+    // runner labels must never satisfy the hosted capacity contract.
+    fn require_hosted_runner(job: &str) -> Result<()> {
+        let mut lines = job
+            .lines()
+            .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+            .peekable();
+        let mut found = false;
+        while let Some(line) = lines.next() {
+            let Some(value) = line.strip_prefix("    runs-on:") else {
+                continue;
+            };
+            anyhow::ensure!(
+                !found
+                    && value.trim() == "ubuntu-latest"
+                    && !lines.peek().is_some_and(|next| next.starts_with("     ")),
+                "light proof requires a single-line runs-on: ubuntu-latest"
+            );
+            found = true;
+        }
+        anyhow::ensure!(found, "missing job-level runs-on: ubuntu-latest");
+        Ok(())
+    }
+
     #[test]
-    fn routed_docs_policy_job_uses_tiny_runner_with_fork_guard() -> Result<()> {
+    fn routed_light_runner_rejects_comments_nested_keys_and_runner_blocks() -> Result<()> {
+        require_hosted_runner("    runs-on: ubuntu-latest\n")?;
+        for job in [
+            "    # runs-on: ubuntu-latest\n    runs-on: self-hosted",
+            "    runs-on:\n      group: em-ci-tiny\n      labels: [self-hosted, linux, x64]",
+            "        runs-on: ubuntu-latest",
+            "    runs-on: ubuntu-latest\n      self-hosted",
+            "    runs-on: ubuntu-latest\n    # comment\n      self-hosted",
+            "    runs-on: ubuntu-latest\n    runs-on: self-hosted",
+        ] {
+            assert!(require_hosted_runner(job).is_err(), "accepted {job}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn routed_docs_policy_job_uses_hosted_runner_with_fork_guard() -> Result<()> {
         let workflow_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../.github/workflows/em-ci-routed-rust.yml");
         let workflow = fs::read_to_string(&workflow_path)
@@ -2719,8 +2759,6 @@ mod tests {
         for expected in [
             "target == 'docs'",
             "github.event.pull_request.head.repo.full_name == github.repository",
-            "group: em-ci-tiny",
-            "labels: [self-hosted, linux, x64, em-ci, trusted-pr, rust, rust-tiny]",
             "persist-credentials: false",
         ] {
             assert!(
@@ -2728,6 +2766,7 @@ mod tests {
                 "docs/policy light job missing trust or runner contract: {expected}"
             );
         }
+        require_hosted_runner(job)?;
         Ok(())
     }
 
@@ -2802,7 +2841,7 @@ mod tests {
     }
 
     #[test]
-    fn routed_workflow_validation_job_uses_tiny_runner_with_fork_guard() -> Result<()> {
+    fn routed_workflow_validation_job_uses_hosted_runner_with_fork_guard() -> Result<()> {
         let workflow_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../.github/workflows/em-ci-routed-rust.yml");
         let workflow = fs::read_to_string(&workflow_path)
@@ -2820,8 +2859,6 @@ mod tests {
             "target == 'workflow'",
             "github.event_name != 'pull_request'",
             "github.event.pull_request.head.repo.full_name == github.repository",
-            "group: em-ci-tiny",
-            "labels: [self-hosted, linux, x64, em-ci, trusted-pr, rust, rust-tiny]",
             "persist-credentials: false",
             "workflow YAML validation requires Python 3 with PyYAML or Ruby YAML",
         ] {
@@ -2830,7 +2867,12 @@ mod tests {
                 "workflow validation job missing runner or trust contract: {expected}"
             );
         }
-        assert!(!job.contains("runs-on: ubuntu-latest"));
+        anyhow::ensure!(
+            job.lines()
+                .any(|line| line == "        run: cargo test -p xtask routed_"),
+            "workflow validation must execute all routed contract tests"
+        );
+        require_hosted_runner(job)?;
         Ok(())
     }
 
@@ -3103,6 +3145,54 @@ jobs:
     }
 
     #[test]
+    fn routed_runner_api_failures_need_only_bash() -> Result<()> {
+        let workflow = include_str!("../../.github/workflows/em-ci-routed-rust.yml");
+        let body = workflow
+            .split_once("          runner_api_failure() {\n")
+            .and_then(|(_, rest)| rest.split_once("\n          }"))
+            .map(|(body, _)| body)
+            .context("missing runner API error classifier")?;
+        // Execute the workflow's own classifier without optional tools or
+        // credentials. Always pass the synthetic response as data.
+        let script = format!(
+            "set -eu\nPATH=''\nemit() {{ printf '%s' \"$*\"; }}\nrunner_api_failure() {{\n{body}\n}}\nrunner_api_failure \"$1\""
+        );
+        for (message, reason) in [
+            ("HTTP 401", "runner_token_unauthorized"),
+            ("401", "runner_token_unauthorized"),
+            (
+                "gh: Bad credentials (HTTP 401)",
+                "runner_token_unauthorized",
+            ),
+            ("gh: Bad credentials", "runner_token_unauthorized"),
+            ("HTTP 403", "runner_token_forbidden"),
+            ("HTTP/2 403 Forbidden", "runner_token_forbidden"),
+            (
+                "gh: Resource not accessible by integration",
+                "runner_token_forbidden",
+            ),
+            ("HTTP 500 (request 14012)", "runner_api_failed"),
+            ("HTTP 500 (request 401)", "runner_api_failed"),
+            ("error 4032", "runner_api_failed"),
+            ("timeout", "runner_api_failed"),
+        ] {
+            let output = Command::new("bash")
+                .args(["-c", &script, "router", message])
+                .env_remove("GH_TOKEN")
+                .env_remove("GITHUB_TOKEN")
+                .output()
+                .context("execute runner error classifier")?;
+            assert!(output.status.success() && output.stderr.is_empty());
+            assert_eq!(
+                String::from_utf8(output.stdout)?,
+                format!("route-fail {reason} true false"),
+                "wrong disposition for {message}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn routed_rust_workflow_uses_org_runner_discovery_and_capacity_contract() -> Result<()> {
         let workflow_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../.github/workflows/em-ci-routed-rust.yml");
@@ -3143,7 +3233,7 @@ jobs:
             "\"surface\": \"goal_manifest\"",
             "\"reason\": \"implementation or unknown surface; route to broad Rust proof\"",
             "\"route_reasons\": route_reasons",
-            "cargo test -p xtask routed_rust_workflow_uses_org_runner_discovery_and_capacity_contract",
+            "\"cargo test -p xtask routed_\",",
             "\"local_reproduction\": local_reproduction",
             "Upload proof route receipt",
             "name: proof-route",
@@ -3153,6 +3243,9 @@ jobs:
             "emit \"workflow\" \"workflow_validation\" \"false\" \"false\"",
             "emit \"route-fail\" \"mixed_workflow_and_rust_requires_split\" \"true\" \"false\"",
             "emit \"route-fail\" \"runner_token_missing\" \"true\" \"false\"",
+            "runner_api_failure \"$(<\"$api_error\")\"",
+            "REASON: ${{ needs.route-uselesskey-rust-small.outputs.reason }}",
+            "echo \"runner routing failed: ${REASON:-<empty>}\" >&2",
             "emit \"route-fail\" \"runner_api_failed\" \"true\" \"false\"",
             "local runner_size_label=\"$2\"",
             "--arg runner_size_label \"$runner_size_label\"",
