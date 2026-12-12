@@ -31,8 +31,9 @@ For a PR test merge, the router checks that the second parent is the PR head
 and the first parent includes the event base. It compares the tested tree with
 that first parent so an intervening change on `main` cannot be attributed to
 the PR. A direct head checkout uses the merge base. Renames count both paths.
-An unverifiable PR comparison fails with `invalid_pr_diff`. Check the event
-SHAs and checkout history before retrying.
+For same-repository PRs, an unverifiable comparison fails with `invalid_pr_diff`.
+Check the event SHAs and checkout history before retrying. Fork PRs take the
+hosted route before classification.
 
 The receipt also records the exact GitHub workflow `run_id`, `run_attempt`,
 commit `sha`, and `ref` that produced the routing decision. These fields bind
