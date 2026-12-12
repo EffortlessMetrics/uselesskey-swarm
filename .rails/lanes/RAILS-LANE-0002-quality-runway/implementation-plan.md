@@ -3,7 +3,7 @@
 ID: RAILS-PLAN-0001
 Kind: implementation-plan
 Title: Quality runway and maintenance queue
-Status: active
+Status: draft
 Owner: EffortlessMetrics
 Created: 2026-08-12
 Linked proposal: RAILS-PROP-0001

@@ -3,7 +3,7 @@
 ID: RAILS-PROP-0001
 Kind: proposal
 Title: Review-forward quality recovery
-Status: accepted
+Status: draft
 Owner: EffortlessMetrics
 Created: 2026-08-12
 Target milestone: quality-runway
@@ -11,16 +11,15 @@ Linked specs: USELESSKEY-SPEC-0005, USELESSKEY-SPEC-0023
 Linked ADRs: USELESSKEY-ADR-0003
 Linked lanes: RAILS-LANE-0002
 Support-tier impact: none
-Policy impact: CI check-policy synchronization only through issue #633
+Policy impact: deferred pending the lifecycle decision in #633 and #680
 
 ## Problem
 
-The repository has a review-complete maintenance queue but no active committed
-lane. Main-full proof is held by the capacity incident in issue #585, several
-green drafts must land in a deliberate order, issue #633 requires two atomic PR
-slices, and later no-panic and dependency work must not race those changes.
-Keeping that sequence only in chat would make merge readiness, dependencies,
-and proof boundaries stale or ambiguous for the next agent.
+Parts of the August maintenance queue landed independently while this
+proposal was in draft. The runner incident in #585 remains open and the
+lifecycle work in #680–#685 changed the scope of #633. The implementation
+plan records what landed, which dependencies changed, and what still needs
+verification. No item is ready for promotion through this draft.
 
 ## Users and surfaces
 
@@ -32,8 +31,8 @@ cleanup instead of being folded into a broad quality PR.
 
 ## Success criteria
 
-- The newest main-full proof is healthy before ordinary merges resume.
-- Reviewed drafts land one at a time in the lane order with fresh queue proof.
+- The newest main-full proof is healthy before this lane is activated.
+- Work selected through this lane lands one item at a time with fresh proof.
 - CI check-policy implementation and activation remain separate PRs.
 - Stale no-panic baseline entries are removed narrowly without resetting the
   baseline or absorbing unrelated churn.
@@ -46,11 +45,11 @@ cleanup instead of being folded into a broad quality PR.
 
 ## Proposed shape
 
-Use RAILS-LANE-0002 as the authoritative sequence and implementation plan.
-GitHub issues and PRs remain the live execution board, while the lane records
-their ordering, dependencies, bounded proof, and claim limits. No work item is
-marked `ready` while main proof is held; reviewed drafts remain `blocked` or
-`queued` until their dependencies are true.
+Keep RAILS-LANE-0002 in draft until the runner incident has current
+evidence and the plan reflects the chosen lifecycle. GitHub issues and PRs
+remain the live execution board. The lane records dependencies, bounded proof
+and unresolved work. Activating it requires a separate decision and a
+matching update to the index, proposal, lane and implementation plan.
 
 ## Alternatives considered
 
@@ -72,23 +71,21 @@ agent control plane.
 
 ## Implementation campaign shape
 
-Restore the shared merge runway first, land the security advisory floor, finish
-the two-part CI policy seam, land the AWS-LC cfg repair and mutation-doc
-reconciliation, remove stale no-panic baseline rows, then process patch and
-major dependency queues serially. The implementation plan carries the exact
-order and promotion conditions.
+Recheck the current main run and the live owners of #633 and #680.
+Use the implementation plan to distinguish completed fixes from open proof
+requirements. Recheck the actual lockfile and public type changes before
+selecting a dependency migration.
 
 ## Evidence plan
 
-Every merge requires the work item's local proof, a current normalized
+Under the proposed sequence each merge needs local proof, a current normalized
 `Uselesskey Rust Small Result`, inspection of `Source of Truth Advisory`, and a
 passing advisory merge-queue decision before the next merge. Evidence proves
 only the changed seam on the checked revision.
 
 ## Claim boundary
 
-This proposal establishes durable queue ownership, ordering, and evidence
-boundaries. It does not make a blocked draft mergeable, prove runner capacity,
+The proposal records queue ownership, ordering and evidence boundaries. It does not make a blocked draft mergeable, prove runner capacity,
 promote advisory checks, establish release readiness, or prove cryptographic
 correctness or compatibility for unbuilt dependency migrations.
 

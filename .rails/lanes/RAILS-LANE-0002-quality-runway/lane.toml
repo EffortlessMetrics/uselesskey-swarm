@@ -3,7 +3,7 @@ schema_version = "1.0"
 id = "RAILS-LANE-0002"
 kind = "lane"
 title = "Quality runway and maintenance queue"
-status = "active"
+status = "draft"
 owner = "EffortlessMetrics"
 created = "2026-08-12"
 linked_proposal = "RAILS-PROP-0001"
@@ -154,7 +154,7 @@ source_links = [
 blocked_by = ["Native Windows verification in #638."]
 proof = [
   "rustc --test crates/uselesskey-aws-lc-rs/tests/prop_tests.rs --crate-name prop_tests_no_features --edition 2024 --emit metadata --out-dir target -D warnings",
-  "rustc --test crates/uselesskey-aws-lc-rs/tests/prop_tests.rs --crate-name prop_tests_all_features_no_nasm --edition 2024 --emit metadata --out-dir target -D warnings --cfg 'feature=\"native\"' --cfg 'feature=\"rsa\"' --cfg 'feature=\"ecdsa\"' --cfg 'feature=\"ed25519\"'",
+  "rustc --test crates/uselesskey-aws-lc-rs/tests/prop_tests.rs --crate-name prop_tests_all_features_no_nasm --edition 2024 --target x86_64-pc-windows-msvc --emit metadata --out-dir target -D warnings --cfg 'feature=\"native\"' --cfg 'feature=\"rsa\"' --cfg 'feature=\"ecdsa\"' --cfg 'feature=\"ed25519\"'",
   "On an exact-head NASM-capable hosted runner: cargo test -p uselesskey-aws-lc-rs --all-features --test prop_tests",
   "Require exact-head Uselesskey Rust Small Result success and inspect Source of Truth Advisory.",
   "git diff --check",

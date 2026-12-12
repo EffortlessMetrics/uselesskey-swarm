@@ -5,7 +5,7 @@ repo = "uselesskey"
 framework = "rails"
 root = ".rails"
 status = "introduced"
-active_lane = "RAILS-LANE-0002"
+active_lane = ""
 last_closed_lane = "RAILS-LANE-0001"
 migration_status = ".rails/migration-status.md"
 
@@ -101,13 +101,13 @@ title = "Rails framework footprint"
 
 [[proposal]]
 id = "RAILS-PROP-0001"
-status = "accepted"
+status = "draft"
 path = ".rails/proposals/RAILS-PROP-0001-review-forward-quality-recovery.md"
 title = "Review-forward quality recovery"
 
 [[lane]]
 id = "RAILS-LANE-0002"
-status = "active"
+status = "draft"
 path = ".rails/lanes/RAILS-LANE-0002-quality-runway/lane.toml"
 title = "Quality runway and maintenance queue"
 
