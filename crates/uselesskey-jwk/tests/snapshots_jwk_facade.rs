@@ -1,3 +1,5 @@
+#![cfg(feature = "json")]
+
 //! Insta snapshot tests for uselesskey-jwk (public facade).
 //!
 //! Verifies the top-level facade re-exports with key material redacted.

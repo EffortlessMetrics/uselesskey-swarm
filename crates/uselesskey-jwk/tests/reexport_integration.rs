@@ -1,3 +1,5 @@
+#![cfg(feature = "json")]
+
 use uselesskey_jwk as jwk;
 
 fn sample_rsa_public(kid: &str) -> jwk::PublicJwk {

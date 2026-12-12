@@ -1,3 +1,5 @@
+#![cfg(feature = "json")]
+
 //! Extra coverage for uselesskey-jwk:
 //! - `Jwks::to_value()` direct path (not via Display).
 //! - `JwksBuilder::default()` equivalence to `new()`.
