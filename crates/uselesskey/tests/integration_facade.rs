@@ -8,6 +8,7 @@
 mod testutil;
 
 use uselesskey::prelude::*;
+use uselesskey_test_support::{TestResult, ensure, require_ok, with_test_env};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -34,17 +35,30 @@ fn factory_deterministic_returns_deterministic_mode() {
 }
 
 #[test]
-fn factory_deterministic_from_env_works() {
-    let var = "USELESSKEY_INT_FACADE_SEED_V1";
-    unsafe { std::env::set_var(var, "ci-integration") };
-    let fx = Factory::deterministic_from_env(var).unwrap();
-    unsafe { std::env::remove_var(var) };
-    assert!(matches!(fx.mode(), Mode::Deterministic { .. }));
+fn factory_deterministic_from_env_works() -> TestResult<()> {
+    with_test_env(
+        "factory_deterministic_from_env_works",
+        "USELESSKEY_INT_FACADE_SEED_V1",
+        Some("ci-integration"),
+        |var| {
+            let fx = require_ok(Factory::deterministic_from_env(var), "read seed")?;
+            ensure!(matches!(fx.mode(), Mode::Deterministic { .. }));
+            Ok(())
+        },
+    )
 }
 
 #[test]
-fn factory_deterministic_from_env_missing_var_is_err() {
-    assert!(Factory::deterministic_from_env("USELESSKEY_DOES_NOT_EXIST_99").is_err());
+fn factory_deterministic_from_env_missing_var_is_err() -> TestResult<()> {
+    with_test_env(
+        "factory_deterministic_from_env_missing_var_is_err",
+        "USELESSKEY_DOES_NOT_EXIST_99",
+        None,
+        |var| {
+            ensure!(Factory::deterministic_from_env(var).is_err());
+            Ok(())
+        },
+    )
 }
 
 #[test]

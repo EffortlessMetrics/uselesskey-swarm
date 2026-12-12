@@ -12,6 +12,9 @@ This crate is a workspace dev-dependency only; it is not published.
 - `require_some(option, msg)` — converts `Option<T>` to `Result<T, _>`.
 - `require_ok(result, msg)` — coerces `Result<T, E>` failures into the
   test's error type with a contextual message.
+- `with_test_env(test, key, value, check)` — runs the named test in a child
+  process with one variable set or removed. The parent environment stays
+  unchanged even when the test fails.
 
 ## Pattern
 
