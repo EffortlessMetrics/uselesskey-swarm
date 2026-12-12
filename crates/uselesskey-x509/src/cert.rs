@@ -103,6 +103,11 @@ pub trait X509FactoryExt {
     /// The chain is cached by `(label, spec)` and will be reused on subsequent calls
     /// with the same parameters.
     ///
+    /// # Panics
+    ///
+    /// Panics if the specification or generated material cannot be signed.
+    /// Use [`X509Chain::try_new`] to handle construction errors.
+    ///
     /// # Examples
     ///
     /// ```no_run

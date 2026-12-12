@@ -202,6 +202,28 @@ impl Factory {
         T: core::any::Any + Send + Sync + 'static,
         F: FnOnce(Seed) -> T,
     {
+        let Ok(value) = self.get_or_try_init(domain, label, spec_bytes, variant, |seed| {
+            Ok::<_, core::convert::Infallible>(init(seed))
+        });
+        value
+    }
+
+    /// Like [`Self::get_or_init`], but only cache a successful initialization.
+    ///
+    /// If the initializer returns an error, the next caller can retry the same
+    /// identity. Both methods share the cache and derive seeds identically.
+    pub fn get_or_try_init<T, E, F>(
+        &self,
+        domain: ArtifactDomain,
+        label: &str,
+        spec_bytes: &[u8],
+        variant: &str,
+        init: F,
+    ) -> Result<Arc<T>, E>
+    where
+        T: core::any::Any + Send + Sync + 'static,
+        F: FnOnce(Seed) -> Result<T, E>,
+    {
         let id = ArtifactId::new(
             domain,
             label.to_string(),
@@ -211,21 +233,21 @@ impl Factory {
         );
 
         if let Some(entry) = self.inner.cache.get_typed::<T>(&id) {
-            return entry;
+            return Ok(entry);
         }
 
         #[cfg(feature = "std")]
         let _init_guard = self.inner.init_locks.acquire(&id);
 
         if let Some(entry) = self.inner.cache.get_typed::<T>(&id) {
-            return entry;
+            return Ok(entry);
         }
 
         let seed = self.seed_for(&id);
-        let value = init(seed);
+        let value = init(seed)?;
         let arc: Arc<T> = Arc::new(value);
 
-        self.inner.cache.insert_if_absent_typed(id, arc)
+        Ok(self.inner.cache.insert_if_absent_typed(id, arc))
     }
 
     fn seed_for(&self, id: &ArtifactId) -> Seed {
@@ -263,6 +285,28 @@ mod tests {
         let mut bytes = [0u8; 8];
         seed.fill_bytes(&mut bytes);
         u64::from_le_bytes(bytes)
+    }
+
+    #[test]
+    fn failed_initialization_can_retry_and_share_the_cached_value() -> Result<(), &'static str> {
+        let fx = Factory::deterministic(Seed::new([7; 32]));
+        let mut first_draw = None;
+        let failed = fx.get_or_try_init("test:retry", "key", b"spec", "good", |seed| {
+            first_draw = Some(draw_u64(seed));
+            Err::<u64, _>("unavailable")
+        });
+        assert_eq!(failed, Err("unavailable"));
+        let retry = fx.get_or_try_init("test:retry", "key", b"spec", "good", |seed| {
+            Ok::<_, &'static str>(draw_u64(seed))
+        })?;
+        assert_eq!(Some(*retry), first_draw);
+        let cached = fx.get_or_init("test:retry", "key", b"spec", "good", |_| 0u64);
+        assert!(Arc::ptr_eq(&cached, &retry));
+        let reused = fx.get_or_try_init("test:retry", "key", b"spec", "good", |_| {
+            Err::<u64, _>("unexpected reinitialization")
+        })?;
+        assert!(Arc::ptr_eq(&cached, &reused));
+        Ok(())
     }
 
     #[test]

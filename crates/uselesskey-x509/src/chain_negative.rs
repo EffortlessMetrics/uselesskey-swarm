@@ -2,12 +2,17 @@
 
 use crate::srp::chain_negative::ChainNegative;
 
-use crate::chain::X509Chain;
+use crate::chain::{ChainError, X509Chain};
 
 impl X509Chain {
     /// Generate a negative fixture variant of this chain.
     ///
     /// The variant is cached separately from the valid chain.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the variant cannot be built. Use [`Self::try_negative`] to
+    /// handle invalid signing parameters.
     ///
     /// # Examples
     ///
@@ -22,14 +27,14 @@ impl X509Chain {
     /// assert_ne!(chain.leaf_cert_der(), expired.leaf_cert_der());
     /// ```
     pub fn negative(&self, neg: ChainNegative) -> X509Chain {
+        Self::require_chain(self.try_negative(neg))
+    }
+
+    /// Generate a negative fixture and report certificate or CRL errors.
+    pub fn try_negative(&self, neg: ChainNegative) -> Result<X509Chain, ChainError> {
         let modified_spec = neg.apply_to_spec(self.spec());
         let variant = neg.variant_name();
-        X509Chain::with_variant(
-            self.factory().clone(),
-            self.label(),
-            modified_spec,
-            &variant,
-        )
+        X509Chain::try_with_variant(self.factory(), self.label(), modified_spec, &variant)
     }
 
     /// Get a chain where the leaf cert has a hostname mismatch.

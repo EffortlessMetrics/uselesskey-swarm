@@ -6,6 +6,7 @@ use rcgen::{
 use time::Duration as TimeDuration;
 use time::OffsetDateTime;
 
+use super::ChainError;
 use crate::srp::derive::{
     deterministic_base_time_from_parts, deterministic_serial_number_with_rng,
 };
@@ -30,7 +31,7 @@ pub(super) fn root_ca_params(
     spec: &ChainSpec,
     base_time: OffsetDateTime,
     rng: &mut impl RngCore,
-) -> CertificateParams {
+) -> Result<CertificateParams, ChainError> {
     let mut params = CertificateParams::default();
     params
         .distinguished_name
@@ -41,17 +42,17 @@ pub(super) fn root_ca_params(
         KeyUsagePurpose::CrlSign,
         KeyUsagePurpose::DigitalSignature,
     ];
-    params.not_before = base_time - TimeDuration::days(1);
-    params.not_after = params.not_before + TimeDuration::days(spec.root_validity_days as i64);
+    params.not_before = apply_not_before(base_time, None)?;
+    params.not_after = shift_days(params.not_before, i64::from(spec.root_validity_days))?;
     params.serial_number = Some(next_serial_number(rng));
-    params
+    Ok(params)
 }
 
 pub(super) fn intermediate_ca_params(
     spec: &ChainSpec,
     base_time: OffsetDateTime,
     rng: &mut impl RngCore,
-) -> CertificateParams {
+) -> Result<CertificateParams, ChainError> {
     let mut params = CertificateParams::default();
     params
         .distinguished_name
@@ -63,18 +64,20 @@ pub(super) fn intermediate_ca_params(
     };
     params.key_usages =
         key_usage_purposes(spec.intermediate_key_usage.unwrap_or_else(KeyUsage::ca));
-    params.not_before = apply_not_before(base_time, spec.intermediate_not_before);
-    params.not_after =
-        params.not_before + TimeDuration::days(spec.intermediate_validity_days as i64);
+    params.not_before = apply_not_before(base_time, spec.intermediate_not_before)?;
+    params.not_after = shift_days(
+        params.not_before,
+        i64::from(spec.intermediate_validity_days),
+    )?;
     params.serial_number = Some(next_serial_number(rng));
-    params
+    Ok(params)
 }
 
 pub(super) fn leaf_params(
     spec: &ChainSpec,
     base_time: OffsetDateTime,
     rng: &mut impl RngCore,
-) -> LeafParams {
+) -> Result<LeafParams, ChainError> {
     let mut params = CertificateParams::default();
     params
         .distinguished_name
@@ -89,16 +92,16 @@ pub(super) fn leaf_params(
         ExtendedKeyUsagePurpose::ClientAuth,
     ];
     add_sorted_dns_sans(&mut params, &spec.leaf_sans);
-    params.not_before = apply_not_before(base_time, spec.leaf_not_before);
-    params.not_after = params.not_before + TimeDuration::days(spec.leaf_validity_days as i64);
+    params.not_before = apply_not_before(base_time, spec.leaf_not_before)?;
+    params.not_after = shift_days(params.not_before, i64::from(spec.leaf_validity_days))?;
 
     let serial_number = next_serial_number(rng);
     params.serial_number = Some(serial_number.clone());
 
-    LeafParams {
+    Ok(LeafParams {
         params,
         serial_number,
-    }
+    })
 }
 
 fn add_sorted_dns_sans(params: &mut CertificateParams, sans: &[String]) {
@@ -120,11 +123,21 @@ fn add_sorted_dns_sans(params: &mut CertificateParams, sans: &[String]) {
     }
 }
 
-fn apply_not_before(base_time: OffsetDateTime, offset: Option<NotBeforeOffset>) -> OffsetDateTime {
-    match offset.unwrap_or(NotBeforeOffset::DaysAgo(1)) {
-        NotBeforeOffset::DaysAgo(days) => base_time - TimeDuration::days(days as i64),
-        NotBeforeOffset::DaysFromNow(days) => base_time + TimeDuration::days(days as i64),
-    }
+fn apply_not_before(
+    base_time: OffsetDateTime,
+    offset: Option<NotBeforeOffset>,
+) -> Result<OffsetDateTime, ChainError> {
+    let days = match offset.unwrap_or(NotBeforeOffset::DaysAgo(1)) {
+        NotBeforeOffset::DaysAgo(days) => -i64::from(days),
+        NotBeforeOffset::DaysFromNow(days) => i64::from(days),
+    };
+    shift_days(base_time, days)
+}
+
+fn shift_days(base: OffsetDateTime, days: i64) -> Result<OffsetDateTime, ChainError> {
+    base.checked_add(TimeDuration::days(days))
+        .filter(|date| (0..=9999).contains(&date.year()))
+        .ok_or(ChainError::InvalidValidity)
 }
 
 fn key_usage_purposes(key_usage: KeyUsage) -> Vec<KeyUsagePurpose> {
