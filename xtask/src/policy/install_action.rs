@@ -79,12 +79,8 @@ pub(super) fn check(coverage: &str, routed: &str) -> Result<()> {
         "Install typos",
         "typos-cli",
     )?;
-    // #642 activates both pins together. Remove the exact legacy pair in #651.
     ensure!(
-        matches!(
-            (coverage.as_str(), typos.as_str()),
-            (TARGET, TARGET) | (LEGACY_COVERAGE, LEGACY_TYPOS)
-        ),
+        coverage == TARGET && typos == TARGET,
         "unexpected install-action pair: coverage={coverage}, typos={typos}"
     );
     Ok(())
@@ -103,10 +99,10 @@ fn routed(rev: &str) -> String {
 }
 
 #[test]
-fn routed_install_action_accepts_only_coherent_pairs() -> Result<()> {
-    check(&coverage(LEGACY_COVERAGE), &routed(LEGACY_TYPOS))?;
+fn routed_install_action_requires_the_pinned_pair() -> Result<()> {
     check(&coverage(TARGET), &routed(TARGET))?;
     for (cov, typos) in [
+        (LEGACY_COVERAGE, LEGACY_TYPOS),
         (LEGACY_COVERAGE, TARGET),
         (TARGET, LEGACY_TYPOS),
         (TARGET, "v2.90.2"),
@@ -155,8 +151,7 @@ fn routed_install_action_ignores_history_and_shell_text() -> Result<()> {
     )
 }
 
-/// Exercise both live steps under the existing routed_ filter, including during
-/// the transition before the hosted job starts running the full coverage test.
+/// Exercise both live steps and catch unreviewed single-step changes under `routed_`.
 #[test]
 fn routed_install_action_rejects_changing_either_live_step_alone() -> Result<()> {
     let workflows = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/workflows");
