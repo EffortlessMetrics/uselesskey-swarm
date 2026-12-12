@@ -174,27 +174,39 @@ fn parse_deny_allowed_licenses(root: &Path) -> Vec<String> {
     licenses
 }
 
-/// Check if a license expression (e.g. "MIT OR Apache-2.0") is covered by
-/// the allowed set from deny.toml.
-///
-/// Handles SPDX operators:
-/// - `OR`  — disjunctive: at least one alternative must be allowed
-/// - `AND` — conjunctive: every part must be allowed
-/// - `WITH` — exception modifier: stripped, only the base license is checked
-/// - Parentheses are stripped before evaluation.
+/// Cargo historically accepted `/` for SPDX `OR`. Preserve grouping and
+/// operator precedence, and check the base license of each requirement.
 fn license_expression_allowed(expr: &str, allowed: &[String]) -> bool {
-    // Strip all parentheses for a simple flat evaluation.
-    let flat = expr.replace(['(', ')'], "");
-
-    // Split on " AND " first — every conjunct must be satisfied.
-    flat.split(" AND ").all(|conjunct| {
-        // Within each conjunct, " OR " means any alternative suffices.
-        conjunct.split(" OR ").any(|alt| {
-            // Strip " WITH <exception>" suffix (e.g. "Apache-2.0 WITH LLVM-exception").
-            let base = alt.split(" WITH ").next().unwrap_or(alt).trim();
-            allowed.iter().any(|a| a == base)
+    let mode = spdx::ParseMode {
+        allow_slash_as_or_operator: true,
+        ..spdx::ParseMode::STRICT
+    };
+    spdx::Expression::parse_mode(expr, mode).is_ok_and(|expression| {
+        expression.evaluate(|requirement| {
+            requirement
+                .license
+                .id()
+                .is_some_and(|id| allowed.iter().any(|license| license == id.name))
         })
     })
+}
+
+#[test]
+fn license_choices_respect_grouping_and_reject_invalid_expressions() {
+    let allowed = ["MIT".to_owned(), "Apache-2.0".to_owned()];
+    assert!(license_expression_allowed("MIT/Apache-2.0", &allowed));
+    assert!(license_expression_allowed("ISC/MIT", &allowed));
+    assert!(license_expression_allowed(
+        "MIT OR (ISC AND Zlib)",
+        &allowed
+    ));
+    assert!(!license_expression_allowed(
+        "(MIT OR ISC) AND Zlib",
+        &allowed
+    ));
+    assert!(!license_expression_allowed("ISC/Zlib", &allowed));
+    assert!(!license_expression_allowed("MIT/", &allowed));
+    assert!(!license_expression_allowed("MIT OR unknown", &allowed));
 }
 
 // ---------------------------------------------------------------------------

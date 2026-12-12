@@ -81,7 +81,7 @@ fn corrupt_pem_bad_header_is_unparsable() {
         bad.contains("CORRUPTED"),
         "bad header should contain CORRUPTED marker"
     );
-    let parse = rsa::RsaPrivateKey::from_pkcs8_pem(&bad);
+    let parse = rsa::PrivateKey::from_pkcs8_pem(&bad);
     assert!(parse.is_err(), "corrupted PEM header must be unparsable");
 }
 
@@ -91,7 +91,7 @@ fn corrupt_pem_bad_footer_is_unparsable() {
     let kp = fx.rsa("corrupt-ftr", RsaSpec::rs256());
     let bad = kp.private_key_pkcs8_pem_corrupt(CorruptPem::BadFooter);
 
-    let parse = rsa::RsaPrivateKey::from_pkcs8_pem(&bad);
+    let parse = rsa::PrivateKey::from_pkcs8_pem(&bad);
     assert!(parse.is_err(), "corrupted PEM footer must be unparsable");
 }
 
@@ -102,7 +102,7 @@ fn corrupt_pem_bad_base64_is_unparsable() {
     let bad = kp.private_key_pkcs8_pem_corrupt(CorruptPem::BadBase64);
 
     assert!(bad.contains("THIS_IS_NOT_BASE64!!!"));
-    let parse = rsa::RsaPrivateKey::from_pkcs8_pem(&bad);
+    let parse = rsa::PrivateKey::from_pkcs8_pem(&bad);
     assert!(parse.is_err(), "bad base64 PEM must be unparsable");
 }
 
@@ -115,7 +115,7 @@ fn truncated_der_is_unparsable() {
     let truncated = kp.private_key_pkcs8_der_truncated(10);
 
     assert_eq!(truncated.len(), 10);
-    let parse = rsa::RsaPrivateKey::from_pkcs8_der(&truncated);
+    let parse = rsa::PrivateKey::from_pkcs8_der(&truncated);
     assert!(parse.is_err(), "truncated DER must be unparsable");
 }
 
@@ -144,18 +144,18 @@ fn truncated_der_larger_than_original_returns_full() {
 // =========================================================================
 
 #[test]
-fn mismatched_public_key_is_parseable_but_different() {
+fn mismatched_public_key_is_parseable_but_different() -> Result<(), Box<dyn std::error::Error>> {
     use rsa::pkcs8::DecodePublicKey;
 
     let fx = fx();
     let kp = fx.rsa("mismatch-test", RsaSpec::rs256());
 
-    let good_pub = rsa::RsaPublicKey::from_public_key_der(kp.public_key_spki_der()).unwrap();
-    let bad_pub =
-        rsa::RsaPublicKey::from_public_key_der(&kp.mismatched_public_key_spki_der()).unwrap();
+    let good_pub = rsa::PublicKey::from_public_key_der(kp.public_key_spki_der())?;
+    let bad_pub = rsa::PublicKey::from_public_key_der(&kp.mismatched_public_key_spki_der())?;
 
     use rsa::traits::PublicKeyParts;
     assert_ne!(good_pub.n(), bad_pub.n(), "mismatched key must differ");
+    Ok(())
 }
 
 // =========================================================================

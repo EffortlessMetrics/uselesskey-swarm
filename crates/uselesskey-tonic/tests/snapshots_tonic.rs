@@ -4,6 +4,8 @@
 //! X.509 fixtures to detect unintended changes in adapter output.
 //! CRITICAL: No actual key bytes appear in snapshots — all crypto material is redacted.
 
+#![cfg(feature = "x509")]
+
 mod testutil;
 
 use serde::Serialize;

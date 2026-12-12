@@ -3,6 +3,8 @@
 //! Verifies that tonic TLS config construction is safe under concurrent access
 //! from multiple threads sharing the same Factory and X.509 fixtures.
 
+#![cfg(feature = "x509")]
+
 mod testutil;
 
 use std::sync::Arc;

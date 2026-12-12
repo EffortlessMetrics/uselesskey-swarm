@@ -9,11 +9,21 @@
 //! and snapshot names are preserved so existing snapshot files continue
 //! to match.
 
+#![cfg(any(
+    feature = "x509",
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519"
+))]
+
 use std::sync::OnceLock;
 
 use serde::Serialize;
 use uselesskey_core::{Factory, Seed};
-use uselesskey_rustls::{RustlsCertExt, RustlsChainExt, RustlsPrivateKeyExt};
+use uselesskey_rustls::RustlsPrivateKeyExt;
+#[cfg(feature = "x509")]
+use uselesskey_rustls::{RustlsCertExt, RustlsChainExt};
+#[cfg(feature = "x509")]
 use uselesskey_x509::{ChainSpec, X509FactoryExt, X509Spec};
 
 static FX: OnceLock<Factory> = OnceLock::new();
@@ -31,6 +41,7 @@ fn fx() -> Factory {
 // Self-signed certificate conversions
 // ---------------------------------------------------------------------------
 
+#[cfg(feature = "x509")]
 #[derive(Serialize)]
 struct SelfSignedConversion {
     private_key_der_len: usize,
@@ -39,6 +50,7 @@ struct SelfSignedConversion {
     cert_matches_source: bool,
 }
 
+#[cfg(feature = "x509")]
 #[test]
 fn snapshot_self_signed_rustls_conversion() {
     let fx = fx();
@@ -60,6 +72,7 @@ fn snapshot_self_signed_rustls_conversion() {
 // Chain conversions
 // ---------------------------------------------------------------------------
 
+#[cfg(feature = "x509")]
 #[derive(Serialize)]
 struct ChainConversion {
     leaf_private_key_der_len: usize,
@@ -71,6 +84,7 @@ struct ChainConversion {
     root_cert_matches_source: bool,
 }
 
+#[cfg(feature = "x509")]
 #[test]
 fn snapshot_chain_rustls_conversion() {
     let fx = fx();
@@ -97,12 +111,14 @@ fn snapshot_chain_rustls_conversion() {
 // RSA key conversion
 // ---------------------------------------------------------------------------
 
+#[cfg(feature = "rsa")]
 #[derive(Serialize)]
 struct RsaConversion {
     private_key_der_len: usize,
     matches_source: bool,
 }
 
+#[cfg(feature = "rsa")]
 #[test]
 fn snapshot_rsa_rustls_conversion() {
     use uselesskey_rsa::{RsaFactoryExt, RsaSpec};
@@ -123,6 +139,7 @@ fn snapshot_rsa_rustls_conversion() {
 // ECDSA key conversion
 // ---------------------------------------------------------------------------
 
+#[cfg(feature = "ecdsa")]
 #[derive(Serialize)]
 struct EcdsaConversion {
     curve: &'static str,
@@ -130,6 +147,7 @@ struct EcdsaConversion {
     matches_source: bool,
 }
 
+#[cfg(feature = "ecdsa")]
 #[test]
 fn snapshot_ecdsa_rustls_conversion() {
     use uselesskey_ecdsa::{EcdsaFactoryExt, EcdsaSpec};
@@ -163,12 +181,14 @@ fn snapshot_ecdsa_rustls_conversion() {
 // Ed25519 key conversion
 // ---------------------------------------------------------------------------
 
+#[cfg(feature = "ed25519")]
 #[derive(Serialize)]
 struct Ed25519Conversion {
     private_key_der_len: usize,
     matches_source: bool,
 }
 
+#[cfg(feature = "ed25519")]
 #[test]
 fn snapshot_ed25519_rustls_conversion() {
     use uselesskey_ed25519::{Ed25519FactoryExt, Ed25519Spec};

@@ -13,6 +13,14 @@ fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-env-changed=PATH");
 
+    // The Rust adapter only requires NASM on Windows. Check the target,
+    // since this build script itself runs on the host.
+    if std::env::var_os("CARGO_CFG_WINDOWS").is_none()
+        || std::env::var_os("CARGO_FEATURE_NATIVE").is_none()
+    {
+        return;
+    }
+
     let nasm_available = Command::new("nasm")
         .arg("-v")
         .output()
@@ -21,10 +29,9 @@ fn main() {
 
     if nasm_available {
         println!("cargo::rustc-cfg=has_nasm");
-        println!("cargo::warning=NASM found");
     } else {
         println!(
-            "cargo::warning=NASM not found - aws-lc-rs tests gated on has_nasm will be skipped"
+            "cargo::warning=NASM not found on PATH. Install NASM for native Windows aws-lc-rs builds."
         );
     }
 }

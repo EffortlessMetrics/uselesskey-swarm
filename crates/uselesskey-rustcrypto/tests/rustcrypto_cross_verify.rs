@@ -7,8 +7,16 @@
 //! - Large message handling
 //! - HMAC cross-factory tag verification
 
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 mod testutil;
 
+#[cfg(any(feature = "rsa", feature = "ed25519"))]
 use testutil::fx;
 use uselesskey_core::{Factory, Seed};
 

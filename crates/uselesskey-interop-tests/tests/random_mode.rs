@@ -3,6 +3,9 @@
 //! These tests use `Factory::random()` (non-deterministic) and verify that
 //! the generated keys still work across all adapters.
 
+#[cfg(feature = "cross-tls")]
+mod support;
+
 use uselesskey_core::Factory;
 
 fn random_fx() -> Factory {
@@ -30,7 +33,7 @@ mod rsa_random {
         let fx = random_fx();
         let kp = fx.rsa("rand-rsa-rc", RsaSpec::rs256());
         use rsa::pkcs8::DecodePrivateKey;
-        let _pk = rsa::RsaPrivateKey::from_pkcs8_der(kp.private_key_pkcs8_der())
+        let _pk = rsa::PrivateKey::from_pkcs8_der(kp.private_key_pkcs8_der())
             .expect("rustcrypto should parse random RSA key");
     }
 
@@ -337,7 +340,7 @@ mod x509_random_tls {
         let fx = random_fx();
         let chain = fx.x509_chain("rand-tls-chain", ChainSpec::new("random.example.com"));
 
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = crate::support::ring_provider();
         let server_config = Arc::new(chain.server_config_rustls_with_provider(provider.clone()));
         let client_config = Arc::new(chain.client_config_rustls_with_provider(provider));
 
@@ -357,7 +360,7 @@ mod x509_random_tls {
                 .with_sans(vec!["random-ss.example.com".into()]),
         );
 
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = crate::support::ring_provider();
         let server_config = Arc::new(cert.server_config_rustls_with_provider(provider.clone()));
         let client_config = Arc::new(cert.client_config_rustls_with_provider(provider));
 

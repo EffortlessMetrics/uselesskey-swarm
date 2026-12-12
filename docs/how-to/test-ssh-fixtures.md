@@ -14,7 +14,7 @@ crate lives at
 
 ```toml
 [dev-dependencies]
-ssh-key = { version = "0.6.7", default-features = false, features = ["std", "ed25519", "rsa"] }
+ssh-key = { version = "0.7", default-features = false, features = ["std", "ed25519", "rsa"] }
 uselesskey-core = { version = "0.9.1", default-features = false }
 uselesskey-ssh = "0.9.1"
 ```

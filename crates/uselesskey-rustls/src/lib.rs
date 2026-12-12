@@ -59,7 +59,7 @@ mod config;
 #[doc(hidden)]
 pub mod srp;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "server-config", feature = "client-config"))]
 mod testutil;
 
 #[cfg(feature = "x509")]

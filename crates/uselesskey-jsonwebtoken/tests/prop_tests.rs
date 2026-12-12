@@ -5,6 +5,13 @@
 //! - Determinism: same seed produces same adapter keys
 //! - Distinctness: different seeds/labels produce different tokens
 
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 use proptest::prelude::*;
 use uselesskey_core::{Factory, Seed};
 

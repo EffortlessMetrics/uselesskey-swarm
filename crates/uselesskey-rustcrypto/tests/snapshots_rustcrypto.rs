@@ -3,11 +3,19 @@
 //! These tests snapshot key material shapes produced by deterministic keys
 //! to detect unintended changes in adapter output.
 
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 mod testutil;
 
 use serde::Serialize;
 use testutil::fx;
 
+#[cfg(any(feature = "ecdsa", feature = "ed25519"))]
 #[derive(Serialize)]
 struct RustCryptoKeySnapshot {
     algorithm: &'static str,
@@ -28,7 +36,7 @@ mod rsa_snapshots {
         let keypair = fx.rsa("snapshot-rsa", RsaSpec::rs256());
 
         let public_key = keypair.rsa_public_key();
-        let modulus_bits = public_key.n().bits();
+        let modulus_bits = public_key.n().bit_width();
 
         #[derive(Serialize)]
         struct RsaInfo {
@@ -65,7 +73,7 @@ mod rsa_snapshots {
                 RsaSizeInfo {
                     label,
                     bits,
-                    modulus_bits: public_key.n().bits(),
+                    modulus_bits: public_key.n().bit_width(),
                 }
             })
             .collect();
@@ -79,7 +87,7 @@ mod rsa_snapshots {
         let keypair = fx.rsa("snapshot-rsa-4096", RsaSpec::new(4096));
 
         let public_key = keypair.rsa_public_key();
-        let modulus_bits = public_key.n().bits();
+        let modulus_bits = public_key.n().bit_width();
 
         #[derive(Serialize)]
         struct RsaInfo {
@@ -110,7 +118,7 @@ mod ecdsa_snapshots {
         let keypair = fx.ecdsa("snapshot-ecdsa-p256", EcdsaSpec::es256());
 
         let vk = keypair.p256_verifying_key();
-        let point = vk.to_encoded_point(false);
+        let point = vk.to_sec1_point(false);
         let pub_bytes = point.as_bytes();
 
         let result = RustCryptoKeySnapshot {
@@ -130,7 +138,7 @@ mod ecdsa_snapshots {
         let keypair = fx.ecdsa("snapshot-ecdsa-p384", EcdsaSpec::es384());
 
         let vk = keypair.p384_verifying_key();
-        let point = vk.to_encoded_point(false);
+        let point = vk.to_sec1_point(false);
         let pub_bytes = point.as_bytes();
 
         let result = RustCryptoKeySnapshot {
@@ -158,7 +166,7 @@ mod ecdsa_snapshots {
             {
                 let kp = fx.ecdsa("sizes-p256", EcdsaSpec::es256());
                 let vk = kp.p256_verifying_key();
-                let point = vk.to_encoded_point(false);
+                let point = vk.to_sec1_point(false);
                 EcdsaSizeInfo {
                     curve: "P-256",
                     verifying_key_len: point.as_bytes().len(),
@@ -167,7 +175,7 @@ mod ecdsa_snapshots {
             {
                 let kp = fx.ecdsa("sizes-p384", EcdsaSpec::es384());
                 let vk = kp.p384_verifying_key();
-                let point = vk.to_encoded_point(false);
+                let point = vk.to_sec1_point(false);
                 EcdsaSizeInfo {
                     curve: "P-384",
                     verifying_key_len: point.as_bytes().len(),

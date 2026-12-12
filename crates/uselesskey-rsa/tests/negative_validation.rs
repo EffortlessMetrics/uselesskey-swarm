@@ -22,7 +22,7 @@ fn corrupt_pem_bad_header_fails_parsing() {
     let kp = fx.rsa("neg-hdr", RsaSpec::rs256());
     let bad = kp.private_key_pkcs8_pem_corrupt(CorruptPem::BadHeader);
     assert!(
-        rsa::RsaPrivateKey::from_pkcs8_pem(&bad).is_err(),
+        rsa::PrivateKey::from_pkcs8_pem(&bad).is_err(),
         "BadHeader PEM should fail to parse"
     );
 }
@@ -33,7 +33,7 @@ fn corrupt_pem_bad_footer_fails_parsing() {
     let kp = fx.rsa("neg-ftr", RsaSpec::rs256());
     let bad = kp.private_key_pkcs8_pem_corrupt(CorruptPem::BadFooter);
     assert!(
-        rsa::RsaPrivateKey::from_pkcs8_pem(&bad).is_err(),
+        rsa::PrivateKey::from_pkcs8_pem(&bad).is_err(),
         "BadFooter PEM should fail to parse"
     );
 }
@@ -44,7 +44,7 @@ fn corrupt_pem_bad_base64_fails_parsing() {
     let kp = fx.rsa("neg-b64", RsaSpec::rs256());
     let bad = kp.private_key_pkcs8_pem_corrupt(CorruptPem::BadBase64);
     assert!(
-        rsa::RsaPrivateKey::from_pkcs8_pem(&bad).is_err(),
+        rsa::PrivateKey::from_pkcs8_pem(&bad).is_err(),
         "BadBase64 PEM should fail to parse"
     );
 }
@@ -55,7 +55,7 @@ fn corrupt_pem_truncate_fails_parsing() {
     let kp = fx.rsa("neg-trunc", RsaSpec::rs256());
     let bad = kp.private_key_pkcs8_pem_corrupt(CorruptPem::Truncate { bytes: 30 });
     assert!(
-        rsa::RsaPrivateKey::from_pkcs8_pem(&bad).is_err(),
+        rsa::PrivateKey::from_pkcs8_pem(&bad).is_err(),
         "Truncated PEM should fail to parse"
     );
 }
@@ -66,7 +66,7 @@ fn corrupt_pem_extra_blank_line_fails_parsing() {
     let kp = fx.rsa("neg-blank", RsaSpec::rs256());
     let bad = kp.private_key_pkcs8_pem_corrupt(CorruptPem::ExtraBlankLine);
     assert!(
-        rsa::RsaPrivateKey::from_pkcs8_pem(&bad).is_err(),
+        rsa::PrivateKey::from_pkcs8_pem(&bad).is_err(),
         "ExtraBlankLine PEM should fail to parse"
     );
 }
@@ -81,7 +81,7 @@ fn truncated_der_fails_parsing() {
     let kp = fx.rsa("neg-der-trunc", RsaSpec::rs256());
     let truncated = kp.private_key_pkcs8_der_truncated(16);
     assert!(
-        rsa::RsaPrivateKey::from_pkcs8_der(&truncated).is_err(),
+        rsa::PrivateKey::from_pkcs8_der(&truncated).is_err(),
         "Truncated DER should fail to parse"
     );
 }
@@ -92,7 +92,7 @@ fn corrupt_der_deterministic_fails_parsing() {
     let kp = fx.rsa("neg-der-corrupt", RsaSpec::rs256());
     let corrupted = kp.private_key_pkcs8_der_corrupt_deterministic("corrupt:rsa-v1");
     assert!(
-        rsa::RsaPrivateKey::from_pkcs8_der(&corrupted).is_err(),
+        rsa::PrivateKey::from_pkcs8_der(&corrupted).is_err(),
         "Deterministically corrupted DER should fail to parse"
     );
 }
@@ -122,14 +122,13 @@ fn multiple_corrupt_der_variants_all_fail() {
 // =========================================================================
 
 #[test]
-fn mismatched_public_key_is_parseable_but_different() {
+fn mismatched_public_key_is_parseable_but_different() -> Result<(), Box<dyn std::error::Error>> {
     let fx = fx();
     let kp = fx.rsa("neg-mismatch-mod", RsaSpec::rs256());
 
-    let good_pub = rsa::RsaPublicKey::from_public_key_der(kp.public_key_spki_der()).unwrap();
+    let good_pub = rsa::PublicKey::from_public_key_der(kp.public_key_spki_der())?;
     let mm_der = kp.mismatched_public_key_spki_der();
-    let mm_pub = rsa::RsaPublicKey::from_public_key_der(&mm_der)
-        .expect("Mismatched key should still be parseable DER");
+    let mm_pub = rsa::PublicKey::from_public_key_der(&mm_der)?;
 
     use rsa::traits::PublicKeyParts;
     assert_ne!(
@@ -137,6 +136,7 @@ fn mismatched_public_key_is_parseable_but_different() {
         mm_pub.n(),
         "Mismatched key should have different modulus"
     );
+    Ok(())
 }
 
 // =========================================================================
@@ -221,7 +221,7 @@ fn all_corrupt_pem_variants_fail_for_all_key_sizes() {
                 "CorruptPem::{variant:?} should differ for RSA-{bits}"
             );
             assert!(
-                rsa::RsaPrivateKey::from_pkcs8_pem(&bad).is_err(),
+                rsa::PrivateKey::from_pkcs8_pem(&bad).is_err(),
                 "CorruptPem::{variant:?} should fail parsing for RSA-{bits}"
             );
         }

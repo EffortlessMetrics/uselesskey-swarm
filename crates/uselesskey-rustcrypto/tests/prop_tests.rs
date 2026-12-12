@@ -1,3 +1,10 @@
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 mod testutil;
 
 use proptest::prelude::*;

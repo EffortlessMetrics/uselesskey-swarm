@@ -1,5 +1,7 @@
 //! Error path and boundary condition tests for uselesskey-tonic.
 
+#![cfg(feature = "x509")]
+
 mod testutil;
 
 use testutil::fx;

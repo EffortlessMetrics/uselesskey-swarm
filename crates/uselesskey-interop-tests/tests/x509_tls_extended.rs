@@ -5,6 +5,9 @@
 
 #![cfg(feature = "cross-tls")]
 
+#[cfg(feature = "cross-tls")]
+mod support;
+
 use std::io::{Read, Write};
 use std::sync::{Arc, OnceLock};
 
@@ -77,7 +80,7 @@ fn self_signed_tls_handshake_ring_provider() {
         X509Spec::self_signed("ss-ring.example.com").with_sans(vec!["ss-ring.example.com".into()]),
     );
 
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = crate::support::ring_provider();
     let server_config = Arc::new(cert.server_config_rustls_with_provider(provider.clone()));
     let client_config = Arc::new(cert.client_config_rustls_with_provider(provider));
 
@@ -115,7 +118,7 @@ fn self_signed_tls_handshake_aws_provider() {
 fn chain_tls_bidirectional_data_exchange() {
     let chain = fx().x509_chain("tls-ext-bidir", ChainSpec::new("bidirectional.example.com"));
 
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = crate::support::ring_provider();
     let server_config = Arc::new(chain.server_config_rustls_with_provider(provider.clone()));
     let client_config = Arc::new(chain.client_config_rustls_with_provider(provider));
 
@@ -163,7 +166,7 @@ fn self_signed_tls_data_exchange() {
         X509Spec::self_signed("ss-data.example.com").with_sans(vec!["ss-data.example.com".into()]),
     );
 
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = crate::support::ring_provider();
     let server_config = Arc::new(cert.server_config_rustls_with_provider(provider.clone()));
     let client_config = Arc::new(cert.client_config_rustls_with_provider(provider));
 

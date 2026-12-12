@@ -1,3 +1,5 @@
+#![cfg(feature = "x509")]
+
 use proptest::prelude::*;
 use uselesskey_core::{Factory, Seed};
 use uselesskey_tonic::{TonicClientTlsExt, TonicIdentityExt, TonicServerTlsExt};

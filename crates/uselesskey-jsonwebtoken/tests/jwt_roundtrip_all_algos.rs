@@ -7,11 +7,22 @@
 //! - Cross-factory deterministic verification (sign factory1, verify factory2)
 //! - Multiple tokens from the same key remain independently verifiable
 
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 mod testutil;
 
-use jsonwebtoken::{Algorithm, DecodingKey, Header, Validation, decode, encode, errors::ErrorKind};
+use jsonwebtoken::{Algorithm, Header, Validation, decode, encode};
+#[cfg(feature = "rsa")]
+use jsonwebtoken::{DecodingKey, errors::ErrorKind};
 use serde::{Deserialize, Serialize};
+#[cfg(any(feature = "rsa", feature = "ecdsa", feature = "hmac"))]
 use testutil::fx;
+#[cfg(any(feature = "ed25519", feature = "hmac"))]
 use uselesskey_core::{Factory, Seed};
 use uselesskey_jsonwebtoken::JwtKeyExt;
 
@@ -21,6 +32,7 @@ struct Claims {
     exp: usize,
 }
 
+#[cfg(any(feature = "rsa", feature = "ed25519", feature = "hmac"))]
 fn claims() -> Claims {
     Claims {
         sub: "roundtrip-user".into(),

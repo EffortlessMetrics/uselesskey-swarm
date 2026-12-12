@@ -22,8 +22,15 @@ Implements `JwtKeyExt` so fixture types return `jsonwebtoken::EncodingKey` and
 
 ## Usage
 
+The published `0.9.1` example below uses `jsonwebtoken` 10. For a path
+dependency on this checkout, use `jsonwebtoken` 12 with the same features.
+The checkout also provides `TryJwtKeyExt` for fallible key conversion.
+
 ```toml
 [dev-dependencies]
+uselesskey-core = "0.9.1"
+uselesskey-rsa = "0.9.1"
+serde = { version = "1", features = ["derive"] }
 uselesskey-jsonwebtoken = { version = "0.9.1", features = ["rsa"] }
 jsonwebtoken = { version = "10", features = ["use_pem", "rust_crypto"] }
 ```

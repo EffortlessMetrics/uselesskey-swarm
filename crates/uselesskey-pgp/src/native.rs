@@ -9,7 +9,9 @@
 
 use std::io::Cursor;
 
-use pgp::composed::{Deserializable, SignedPublicKey, SignedSecretKey};
+use pgp::composed::Deserializable;
+/// The exact rPGP types returned by [`PgpNativeExt`], including for Git builds.
+pub use pgp::composed::{SignedPublicKey, SignedSecretKey};
 
 /// Conversion surface for OpenPGP native key types.
 pub trait PgpNativeExt {

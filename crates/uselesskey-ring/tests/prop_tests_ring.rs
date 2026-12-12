@@ -5,6 +5,8 @@
 //! - Key generation is deterministic from seed
 //! - Signing produces valid signatures
 
+#![cfg(any(feature = "rsa", feature = "ecdsa", feature = "ed25519"))]
+
 use proptest::prelude::*;
 use uselesskey_core::{Factory, Seed};
 

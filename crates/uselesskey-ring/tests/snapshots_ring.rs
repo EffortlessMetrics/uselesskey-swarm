@@ -3,6 +3,8 @@
 //! These tests snapshot public key material produced by deterministic keys
 //! to detect unintended changes in adapter output.
 
+#![cfg(any(feature = "rsa", feature = "ecdsa", feature = "ed25519"))]
+
 mod testutil;
 
 use serde::Serialize;

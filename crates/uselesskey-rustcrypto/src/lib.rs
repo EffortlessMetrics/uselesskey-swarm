@@ -10,7 +10,7 @@
 //!
 //! Enable the key types you need:
 //!
-//! - `rsa` - RSA keypairs -> `rsa::RsaPrivateKey` / `rsa::RsaPublicKey`
+//! - `rsa` - RSA keypairs -> `rsa::PrivateKey` / `rsa::PublicKey`
 //! - `ecdsa` - ECDSA keypairs -> `p256::ecdsa::SigningKey` / `p384::ecdsa::SigningKey`
 //! - `ed25519` - Ed25519 keypairs -> `ed25519_dalek::SigningKey` / `VerifyingKey`
 //! - `hmac` - HMAC secrets -> `hmac::Hmac<Sha256>` / `Sha384` / `Sha512`
@@ -65,23 +65,24 @@
 /// ```
 #[cfg(feature = "rsa")]
 pub trait RustCryptoRsaExt {
-    /// Convert the RSA fixture to an `rsa::RsaPrivateKey`.
-    fn rsa_private_key(&self) -> rsa::RsaPrivateKey;
+    /// Convert the RSA fixture to an `rsa::PrivateKey`.
+    fn rsa_private_key(&self) -> rsa::PrivateKey;
 
-    /// Derive the `rsa::RsaPublicKey` from the fixture's private key.
-    fn rsa_public_key(&self) -> rsa::RsaPublicKey;
+    /// Derive the `rsa::PublicKey` from the fixture's private key.
+    fn rsa_public_key(&self) -> rsa::PublicKey;
 }
 
 #[cfg(feature = "rsa")]
 impl RustCryptoRsaExt for uselesskey_rsa::RsaKeyPair {
-    fn rsa_private_key(&self) -> rsa::RsaPrivateKey {
+    fn rsa_private_key(&self) -> rsa::PrivateKey {
         use rsa::pkcs8::DecodePrivateKey;
-        rsa::RsaPrivateKey::from_pkcs8_der(self.private_key_pkcs8_der())
+        rsa::PrivateKey::from_pkcs8_der(self.private_key_pkcs8_der())
+            .map_err(|_| self.spec())
             .expect("valid RSA PKCS#8 DER")
     }
 
-    fn rsa_public_key(&self) -> rsa::RsaPublicKey {
-        rsa::RsaPublicKey::from(self.rsa_private_key())
+    fn rsa_public_key(&self) -> rsa::PublicKey {
+        rsa::PublicKey::from(self.rsa_private_key())
     }
 }
 
@@ -265,20 +266,6 @@ impl RustCryptoHmacExt for uselesskey_hmac::HmacSecret {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::OnceLock;
-    use uselesskey_core::{Factory, Seed};
-
-    static FX: OnceLock<Factory> = OnceLock::new();
-
-    fn fx() -> Factory {
-        FX.get_or_init(|| {
-            let seed = Seed::from_env_value("uselesskey-rustcrypto-inline-test-seed-v1")
-                .expect("test seed should always parse");
-            Factory::deterministic(seed)
-        })
-        .clone()
-    }
-
     #[cfg(feature = "rsa")]
     mod rsa_tests {
         use crate::RustCryptoRsaExt;
@@ -290,7 +277,7 @@ mod tests {
 
         #[test]
         fn test_rsa_sign_verify() {
-            let fx = super::fx();
+            let fx = Factory::deterministic_from_str("uselesskey-rustcrypto-inline-test-seed-v1");
             let keypair = fx.rsa("test", RsaSpec::rs256());
 
             let private_key = keypair.rsa_private_key();

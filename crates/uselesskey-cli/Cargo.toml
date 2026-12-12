@@ -17,6 +17,7 @@ documentation = "https://docs.rs/uselesskey-cli"
 [features]
 default = ["generate", "rsa-materialize"]
 generate = [
+    "dep:tempfile",
     "dep:uselesskey-rsa",
     "dep:uselesskey-ecdsa",
     "dep:uselesskey-ed25519",
@@ -29,10 +30,27 @@ rsa-materialize = ["dep:uselesskey-rsa"]
 [[bin]]
 name = "uselesskey"
 path = "src/main.rs"
+# The CLI library has its own docs. Documenting the binary here overwrites
+# the facade crate's target/doc/uselesskey/index.html in workspace builds.
+doc = false
 # The binary drives fixture generation across every key type, so it needs the
 # optional generator crates that the `generate` feature pulls in. Gating the
 # bin on that feature lets `--no-default-features` builds succeed by skipping
 # the binary instead of failing to compile it.
+required-features = ["generate"]
+
+# These suites invoke the binary. Keep the library-only tests available
+# without generation, even when a previous build left an executable behind.
+[[test]]
+name = "cli"
+required-features = ["generate"]
+
+[[test]]
+name = "tls_profile"
+required-features = ["generate"]
+
+[[test]]
+name = "webhook_profile"
 required-features = ["generate"]
 
 [dependencies]
@@ -42,6 +60,7 @@ clap.workspace = true
 toml = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
+tempfile = { workspace = true, optional = true }
 thiserror.workspace = true
 uselesskey-core.workspace = true
 uselesskey-ecdsa = { workspace = true, features = ["jwk"], optional = true }

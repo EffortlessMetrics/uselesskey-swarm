@@ -3,7 +3,6 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::target_output;
@@ -229,7 +228,7 @@ fn evaluate_runs(runs: &[WorkflowRun], options: &MergeQueueOptions) -> MergeQueu
     MergeQueueReceipt {
         schema_version: "1.0",
         generated_by: "cargo xtask check-merge-queue",
-        checked_at: Utc::now().to_rfc3339(),
+        checked_at: jiff::Timestamp::now().to_string(),
         repository: options.repo.clone(),
         main_branch: options.main_branch.clone(),
         urgent_ci_repair: options.urgent_ci_repair,

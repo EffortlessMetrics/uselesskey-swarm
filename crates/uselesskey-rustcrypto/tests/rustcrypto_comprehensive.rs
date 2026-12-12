@@ -3,6 +3,13 @@
 //! Covers: sign-verify round trips, deterministic behavior, debug safety,
 //! cross-key-type operations, and edge cases.
 
+#![cfg(any(
+    feature = "rsa",
+    feature = "ecdsa",
+    feature = "ed25519",
+    feature = "hmac"
+))]
+
 mod testutil;
 
 use uselesskey_core::{Factory, Seed};
@@ -87,7 +94,7 @@ mod rsa_comprehensive {
 
         let public = kp.rsa_public_key();
         assert!(
-            public.n().bits() >= 4096,
+            public.n().bit_width() >= 4096,
             "RSA-4096 key must have >= 4096-bit modulus"
         );
 

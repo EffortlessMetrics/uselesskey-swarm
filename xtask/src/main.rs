@@ -1678,9 +1678,8 @@ fn parse_retry_after(stderr: &str) -> Option<u64> {
     .ok()?;
     let caps = re.captures(stderr)?;
     let timestamp_str = caps.get(1)?.as_str();
-    let retry_at = chrono::DateTime::parse_from_rfc2822(timestamp_str).ok()?;
-    let now = chrono::Utc::now();
-    let delta = retry_at.signed_duration_since(now).num_seconds();
+    let retry_at = jiff::fmt::rfc2822::parse(timestamp_str).ok()?.timestamp();
+    let delta = retry_at.duration_since(jiff::Timestamp::now()).as_secs();
     // Add 15s buffer; minimum 5s wait
     let wait = (delta + 15).max(5) as u64;
     Some(wait)
@@ -2350,7 +2349,7 @@ fn pr_lite_receipt(
     PrLiteReceipt {
         schema_version: 1,
         status: "running".to_string(),
-        generated_at: chrono::Utc::now().to_rfc3339(),
+        generated_at: jiff::Timestamp::now().to_string(),
         git_sha: git_head_sha().ok(),
         base: base_ref.to_string(),
         changed_paths,
@@ -3258,7 +3257,7 @@ fn release_evidence_receipt(
         lane_mode: if patch { "patch" } else { "minor" }.to_string(),
         version: version.trim().to_string(),
         dry_run,
-        generated_at: chrono::Utc::now().to_rfc3339(),
+        generated_at: jiff::Timestamp::now().to_string(),
         git_sha: git_head_sha().ok(),
         commands: steps
             .iter()
@@ -8922,8 +8921,8 @@ uselesskey = { version = "0.4.0", features = ["rsa"] }
     #[test]
     fn parse_retry_after_valid_timestamp() {
         // Use a future timestamp to get a positive wait
-        let future = chrono::Utc::now() + chrono::Duration::seconds(60);
-        let ts = future.format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+        let future = jiff::Timestamp::now() + jiff::SignedDuration::from_secs(60);
+        let ts = future.strftime("%a, %d %b %Y %H:%M:%S GMT").to_string();
         let stderr = format!("Please try again after {ts}");
         let wait = parse_retry_after(&stderr);
         assert!(wait.is_some(), "should parse valid timestamp");
@@ -8947,8 +8946,8 @@ uselesskey = { version = "0.4.0", features = ["rsa"] }
     #[test]
     fn parse_retry_after_past_timestamp_clamps_to_minimum() {
         // A past timestamp should still return at least 5s (our minimum)
-        let past = chrono::Utc::now() - chrono::Duration::seconds(300);
-        let ts = past.format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+        let past = jiff::Timestamp::now() - jiff::SignedDuration::from_secs(300);
+        let ts = past.strftime("%a, %d %b %Y %H:%M:%S GMT").to_string();
         let stderr = format!("Please try again after {ts}");
         let wait = parse_retry_after(&stderr);
         assert!(wait.is_some());

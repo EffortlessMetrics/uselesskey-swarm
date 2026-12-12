@@ -708,33 +708,39 @@ fn pem_should_match(world: &mut UselessWorld) {
 
 #[cfg(feature = "uk-bdd-keys")]
 #[then("the keys should have different moduli")]
-fn keys_differ(world: &mut UselessWorld) {
+fn keys_differ(world: &mut UselessWorld) -> Result<(), &'static str> {
     use rsa::pkcs8::DecodePublicKey;
     use rsa::traits::PublicKeyParts;
 
-    let der1 = world.spki_der_1.as_ref().expect("spki_der_1 not set");
-    let der2 = world.spki_der_2.as_ref().expect("spki_der_2 not set");
+    let der1 = world.spki_der_1.as_ref().ok_or("spki_der_1 not set")?;
+    let der2 = world.spki_der_2.as_ref().ok_or("spki_der_2 not set")?;
 
-    let pub1 = rsa::RsaPublicKey::from_public_key_der(der1).unwrap();
-    let pub2 = rsa::RsaPublicKey::from_public_key_der(der2).unwrap();
+    let pub1 = rsa::PublicKey::from_public_key_der(der1)
+        .map_err(|_| "invalid RSA SubjectPublicKeyInfo")?;
+    let pub2 = rsa::PublicKey::from_public_key_der(der2)
+        .map_err(|_| "invalid RSA SubjectPublicKeyInfo")?;
 
     assert_ne!(pub1.n(), pub2.n(), "moduli should differ");
+    Ok(())
 }
 
 #[cfg(feature = "uk-bdd-keys")]
 #[then("a mismatched SPKI DER should parse and differ")]
-fn mismatched_spki_should_parse_and_differ(world: &mut UselessWorld) {
-    let rsa = world.rsa.as_ref().expect("rsa not set");
+fn mismatched_spki_should_parse_and_differ(world: &mut UselessWorld) -> Result<(), &'static str> {
+    let rsa = world.rsa.as_ref().ok_or("rsa not set")?;
     let mismatch = rsa.mismatched_public_key_spki_der();
-    let good = world.spki_der_1.as_ref().expect("good spki missing");
+    let good = world.spki_der_1.as_ref().ok_or("good spki missing")?;
 
     use rsa::pkcs8::DecodePublicKey;
     use rsa::traits::PublicKeyParts;
 
-    let good_pub = rsa::RsaPublicKey::from_public_key_der(good).unwrap();
-    let mismatch_pub = rsa::RsaPublicKey::from_public_key_der(&mismatch).unwrap();
+    let good_pub = rsa::PublicKey::from_public_key_der(good)
+        .map_err(|_| "invalid RSA SubjectPublicKeyInfo")?;
+    let mismatch_pub = rsa::PublicKey::from_public_key_der(&mismatch)
+        .map_err(|_| "invalid RSA SubjectPublicKeyInfo")?;
 
     assert_ne!(good_pub.n(), mismatch_pub.n());
+    Ok(())
 }
 
 #[cfg(feature = "uk-bdd-keys")]
@@ -745,33 +751,36 @@ fn mismatch_identical(world: &mut UselessWorld) {
 
 #[cfg(feature = "uk-bdd-keys")]
 #[then("the PKCS8 DER should be parseable")]
-fn pkcs8_der_parseable(world: &mut UselessWorld) {
+fn pkcs8_der_parseable(world: &mut UselessWorld) -> Result<(), &'static str> {
     use rsa::pkcs8::DecodePrivateKey;
 
     let der = world
         .pkcs8_der_original
         .as_ref()
-        .expect("pkcs8_der not set");
-    rsa::RsaPrivateKey::from_pkcs8_der(der).expect("PKCS8 DER should parse");
+        .ok_or("pkcs8_der not set")?;
+    rsa::PrivateKey::from_pkcs8_der(der).map_err(|_| "PKCS8 DER should parse")?;
+    Ok(())
 }
 
 #[cfg(feature = "uk-bdd-keys")]
 #[then("the SPKI PEM should be parseable")]
-fn spki_pem_parseable(world: &mut UselessWorld) {
+fn spki_pem_parseable(world: &mut UselessWorld) -> Result<(), &'static str> {
     use rsa::pkcs8::DecodePublicKey;
 
-    let rsa_key = world.rsa.as_ref().expect("rsa not set");
+    let rsa_key = world.rsa.as_ref().ok_or("rsa not set")?;
     let pem = rsa_key.public_key_spki_pem();
-    rsa::RsaPublicKey::from_public_key_pem(pem).expect("SPKI PEM should parse");
+    rsa::PublicKey::from_public_key_pem(pem).map_err(|_| "SPKI PEM should parse")?;
+    Ok(())
 }
 
 #[cfg(feature = "uk-bdd-keys")]
 #[then("the SPKI DER should be parseable")]
-fn spki_der_parseable(world: &mut UselessWorld) {
+fn spki_der_parseable(world: &mut UselessWorld) -> Result<(), &'static str> {
     use rsa::pkcs8::DecodePublicKey;
 
-    let der = world.spki_der_1.as_ref().expect("spki_der not set");
-    rsa::RsaPublicKey::from_public_key_der(der).expect("SPKI DER should parse");
+    let der = world.spki_der_1.as_ref().ok_or("spki_der not set")?;
+    rsa::PublicKey::from_public_key_der(der).map_err(|_| "SPKI DER should parse")?;
+    Ok(())
 }
 
 // --- Corruption assertions ---
@@ -796,7 +805,7 @@ fn corrupted_pem_fails(world: &mut UselessWorld) {
     use rsa::pkcs8::DecodePrivateKey;
 
     let pem = world.corrupted_pem.as_ref().expect("corrupted_pem not set");
-    let result = rsa::RsaPrivateKey::from_pkcs8_pem(pem);
+    let result = rsa::PrivateKey::from_pkcs8_pem(pem);
     assert!(result.is_err(), "corrupted PEM should fail to parse");
 }
 
@@ -813,7 +822,7 @@ fn truncated_der_fails(world: &mut UselessWorld) {
     use rsa::pkcs8::DecodePrivateKey;
 
     let der = world.truncated_der.as_ref().expect("truncated_der not set");
-    let result = rsa::RsaPrivateKey::from_pkcs8_der(der);
+    let result = rsa::PrivateKey::from_pkcs8_der(der);
     assert!(result.is_err(), "truncated DER should fail to parse");
 }
 
@@ -880,7 +889,7 @@ fn deterministic_rsa_pem_fails(world: &mut UselessWorld) {
         .deterministic_text_1
         .as_ref()
         .expect("deterministic_text_1 not set");
-    let result = rsa::RsaPrivateKey::from_pkcs8_pem(pem);
+    let result = rsa::PrivateKey::from_pkcs8_pem(pem);
     assert!(
         result.is_err(),
         "deterministic RSA PEM should fail to parse"
@@ -896,7 +905,7 @@ fn deterministic_rsa_der_fails(world: &mut UselessWorld) {
         .deterministic_bytes_1
         .as_ref()
         .expect("deterministic_bytes_1 not set");
-    let result = rsa::RsaPrivateKey::from_pkcs8_der(der);
+    let result = rsa::PrivateKey::from_pkcs8_der(der);
     assert!(
         result.is_err(),
         "deterministic RSA DER should fail to parse"
@@ -2988,31 +2997,34 @@ fn root_certs_different_der(world: &mut UselessWorld) {
 
 #[cfg(feature = "uk-bdd-keys")]
 #[then("the leaf private key should be a valid PKCS#8 key")]
-fn leaf_private_key_is_valid_pkcs8(world: &mut UselessWorld) {
+fn leaf_private_key_is_valid_pkcs8(world: &mut UselessWorld) -> Result<(), &'static str> {
     use rsa::pkcs8::DecodePrivateKey;
 
-    let chain = world.x509_chain.as_ref().expect("x509_chain not set");
-    rsa::RsaPrivateKey::from_pkcs8_der(chain.leaf_private_key_pkcs8_der())
-        .expect("leaf private key should parse as PKCS#8");
+    let chain = world.x509_chain.as_ref().ok_or("x509_chain not set")?;
+    rsa::PrivateKey::from_pkcs8_der(chain.leaf_private_key_pkcs8_der())
+        .map_err(|_| "leaf private key should parse as PKCS#8")?;
+    Ok(())
 }
 
 #[cfg(feature = "uk-bdd-keys")]
 #[then("the leaf private key should match the leaf certificate")]
-fn leaf_private_key_matches_leaf_cert(world: &mut UselessWorld) {
+fn leaf_private_key_matches_leaf_cert(world: &mut UselessWorld) -> Result<(), &'static str> {
     use rsa::pkcs8::DecodePrivateKey;
     use rsa::pkcs8::DecodePublicKey;
     use rsa::traits::PublicKeyParts;
 
-    let chain = world.x509_chain.as_ref().expect("x509_chain not set");
-    let private_key =
-        rsa::RsaPrivateKey::from_pkcs8_der(chain.leaf_private_key_pkcs8_der()).expect("parse key");
-    let (_, cert) = x509_parser::parse_x509_certificate(chain.leaf_cert_der()).expect("parse cert");
-    let cert_public =
-        rsa::RsaPublicKey::from_public_key_der(cert.public_key().raw).expect("parse cert SPKI");
+    let chain = world.x509_chain.as_ref().ok_or("x509_chain not set")?;
+    let private_key = rsa::PrivateKey::from_pkcs8_der(chain.leaf_private_key_pkcs8_der())
+        .map_err(|_| "parse key")?;
+    let (_, cert) =
+        x509_parser::parse_x509_certificate(chain.leaf_cert_der()).map_err(|_| "parse cert")?;
+    let cert_public = rsa::PublicKey::from_public_key_der(cert.public_key().raw)
+        .map_err(|_| "parse cert SPKI")?;
     let private_public = private_key.to_public_key();
 
     assert_eq!(private_public.n(), cert_public.n(), "modulus should match");
     assert_eq!(private_public.e(), cert_public.e(), "exponent should match");
+    Ok(())
 }
 
 #[cfg(feature = "uk-bdd-keys")]
@@ -4259,17 +4271,19 @@ fn gen_rsa_by_bits(world: &mut UselessWorld, label: String, bits: usize) {
 
 #[cfg(feature = "uk-bdd-keys")]
 #[then(regex = r"^the RSA modulus should have (\d+) bytes$")]
-fn rsa_modulus_size(world: &mut UselessWorld, expected: usize) {
+fn rsa_modulus_size(world: &mut UselessWorld, expected: usize) -> Result<(), &'static str> {
     use rsa::pkcs8::DecodePublicKey;
     use rsa::traits::PublicKeyParts;
 
-    let der = world.spki_der_1.as_ref().expect("spki_der_1 not set");
-    let pub_key = rsa::RsaPublicKey::from_public_key_der(der).unwrap();
+    let der = world.spki_der_1.as_ref().ok_or("spki_der_1 not set")?;
+    let pub_key =
+        rsa::PublicKey::from_public_key_der(der).map_err(|_| "invalid RSA SubjectPublicKeyInfo")?;
     let modulus_bytes = pub_key.size();
     assert_eq!(
         modulus_bytes, expected,
         "modulus should have {expected} bytes"
     );
+    Ok(())
 }
 
 #[cfg(feature = "uk-bdd-keys")]
@@ -4363,12 +4377,13 @@ fn hmac_secret_bytes_length(world: &mut UselessWorld, expected: usize) {
 
 #[cfg(feature = "uk-bdd-keys")]
 #[then("the PKCS8 PEM should be parseable")]
-fn pkcs8_pem_parseable(world: &mut UselessWorld) {
+fn pkcs8_pem_parseable(world: &mut UselessWorld) -> Result<(), &'static str> {
     use rsa::pkcs8::DecodePrivateKey;
 
-    let rsa_key = world.rsa.as_ref().expect("rsa not set");
+    let rsa_key = world.rsa.as_ref().ok_or("rsa not set")?;
     let pem = rsa_key.private_key_pkcs8_pem();
-    rsa::RsaPrivateKey::from_pkcs8_pem(pem).expect("PKCS8 PEM should parse");
+    rsa::PrivateKey::from_pkcs8_pem(pem).map_err(|_| "PKCS8 PEM should parse")?;
+    Ok(())
 }
 
 #[cfg(feature = "uk-bdd-keys")]
@@ -6286,6 +6301,10 @@ fn rustls_key_der_not_empty(world: &mut UselessWorld) {
 }
 
 #[cfg(feature = "uk-rustls")]
+#[allow(
+    deprecated,
+    reason = "exercise the ring backend explicitly in compatibility tests"
+)]
 fn install_default_rustls_provider() {
     // All-features coverage enables both rustls provider features; BDD steps use ring.
     let _ = rustls::crypto::ring::default_provider().install_default();
