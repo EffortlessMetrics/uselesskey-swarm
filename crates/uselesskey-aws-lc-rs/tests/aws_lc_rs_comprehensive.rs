@@ -8,6 +8,11 @@
 //! - Deterministic key behavior
 //! - Cross-key validation failures
 
+#[cfg(all(
+    feature = "native",
+    any(not(windows), has_nasm),
+    any(feature = "rsa", feature = "ecdsa", feature = "ed25519")
+))]
 mod testutil;
 
 #[cfg(all(
