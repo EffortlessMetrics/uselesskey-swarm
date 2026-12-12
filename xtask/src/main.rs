@@ -2575,34 +2575,25 @@ fn run_pr_lite_steps(
         );
     }
 
-    if plan.run_fuzz {
-        if cargo_fuzz_available() {
-            pr_lite_run_step(
-                receipt,
-                "fuzz-build",
-                &["cargo", "fuzz", "build"],
-                &[],
-                || {
-                    let mut cmd = Command::new("cargo");
-                    cmd.args(["fuzz", "build"]);
-                    run(&mut cmd)
-                },
-            )?;
-        } else {
-            pr_lite_skip(
-                receipt,
-                "fuzz-build",
-                &["cargo", "fuzz", "build"],
-                "cargo-fuzz is not installed",
-                &[],
-            );
-        }
+    if plan.run_fuzz && cargo_fuzz_available() {
+        let host = host_target_triple()?;
+        let args = fuzz_build_args(&host);
+        let mut command = vec!["cargo"];
+        command.extend(args);
+        pr_lite_run_step(receipt, "fuzz-build", &command, &[], || {
+            run(Command::new("cargo").args(args))
+        })?;
     } else {
+        let reason = if plan.run_fuzz {
+            "cargo-fuzz is not installed"
+        } else {
+            "no fuzz-owned paths changed"
+        };
         pr_lite_skip(
             receipt,
             "fuzz-build",
-            &["cargo", "fuzz", "build"],
-            "no fuzz-owned paths changed",
+            &["cargo", "+nightly", "fuzz", "build"],
+            reason,
             &[],
         );
     }
@@ -5440,6 +5431,12 @@ fn record_feature_matrix_skipped(runner: &mut receipt::Runner) {
     }
 }
 
+// cargo-fuzz needs nightly for sanitizer instrumentation. Its own build
+// target can differ from the host when installed from a prebuilt binary.
+fn fuzz_build_args(host: &str) -> [&str; 5] {
+    ["+nightly", "fuzz", "build", "--target", host]
+}
+
 fn fuzz_pr() -> Result<()> {
     ensure_cargo_fuzz_available()?;
     let targets = list_fuzz_targets()?;
@@ -5451,9 +5448,7 @@ fn fuzz_pr() -> Result<()> {
 
     // Compile every target to catch drift in newly added harnesses, but only run
     // bounded smoke fuzzing for targets that avoid expensive key-generation loops.
-    let mut build = Command::new("cargo");
-    build.args(["+nightly", "fuzz", "build", "--target", &host]);
-    run(&mut build)?;
+    run(Command::new("cargo").args(fuzz_build_args(&host)))?;
 
     for target in targets
         .into_iter()
@@ -9435,6 +9430,16 @@ uselesskey = { version = "0.4.0", features = ["rsa"] }
         assert!(markdown.contains("Status: `pass`"));
         assert!(markdown.contains("Hosted-Only Evidence"));
         assert!(markdown.contains("not full hosted proof"));
+    }
+
+    #[test]
+    fn pr_lite_and_pr_build_fuzzers_with_nightly_for_the_detected_host() {
+        for host in ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"] {
+            assert_eq!(
+                fuzz_build_args(host),
+                ["+nightly", "fuzz", "build", "--target", host]
+            );
+        }
     }
 
     #[test]
