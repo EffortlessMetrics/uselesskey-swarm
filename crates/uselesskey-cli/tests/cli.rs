@@ -2274,6 +2274,40 @@ fn audit_bundle_fails_on_unexpected_bundle_file() -> TestResult<()> {
 }
 
 #[test]
+#[cfg(unix)]
+fn audit_bundle_rejects_nonportable_names_before_comparing_paths() -> TestResult<()> {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let dir = tempdir().test_context("tempdir")?;
+    let bundle_dir = dir.path().join("bundle");
+    Command::cargo_bin("uselesskey")
+        .test_context("bin exists")?
+        .args(["bundle", "--profile", "webhook", "--out"])
+        .arg(&bundle_dir)
+        .assert()
+        .success();
+    assert!(bundle_dir.join("receipts/audit-surface.json").is_file());
+    for name in [
+        OsStr::new(r"receipts\audit-surface.json"),
+        OsStr::from_bytes(b"invalid-\xff"),
+        OsStr::new("line\nbreak"),
+    ] {
+        let extra = bundle_dir.join(name);
+        fs::write(&extra, "{}").test_context("create extra file")?;
+        Command::cargo_bin("uselesskey")
+            .test_context("bin exists")?
+            .args(["audit-bundle", "--ci", "--path"])
+            .arg(&bundle_dir)
+            .assert()
+            .code(1)
+            .stderr(predicate::str::contains("unexpected_artifact"));
+        fs::remove_file(extra).test_context("remove extra file")?;
+    }
+    Ok(())
+}
+
+#[test]
 fn audit_bundle_ci_reports_unexpected_artifact_class() -> TestResult<()> {
     let dir = tempdir().test_context("tempdir")?;
     let bundle_dir = dir.path().join("webhook");

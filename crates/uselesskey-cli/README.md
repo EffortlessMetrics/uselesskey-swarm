@@ -89,7 +89,8 @@ metadata is missing or changed. Bundles also include deterministic
 `receipts/materialization.json` and `receipts/audit-surface.json` metadata files;
 `verify-bundle` regenerates those receipts and fails on drift. Verification,
 inspection, and export cover the listed files. Use `audit-bundle` to check
-the directory for additional files and links.
+the directory for additional files and links. Bundle entry names must be
+valid UTF-8 and contain no control characters or literal backslashes.
 The older `--path target/uselesskey-bundle` and `--bundle-dir
 target/uselesskey-bundle` forms remain supported for existing scripts.
 

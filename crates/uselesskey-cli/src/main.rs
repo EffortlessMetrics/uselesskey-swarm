@@ -1514,6 +1514,16 @@ fn collect_bundle_files(bundle_dir: &Path) -> Result<Vec<String>> {
             fs::read_dir(&dir).with_context(|| format!("failed to read {}", dir.display()))?
         {
             let entry = entry?;
+            // Check one native name at a time. Otherwise a literal backslash on
+            // Unix or a lossy UTF-8 conversion can alias a different artifact
+            // when the manifest paths are compared as a set.
+            if entry
+                .file_name()
+                .to_str()
+                .is_none_or(|name| name.contains('\\') || name.chars().any(char::is_control))
+            {
+                bail!("unexpected_artifact: bundle entry has a non-portable name");
+            }
             let path = entry.path();
             let kind = entry.file_type()?;
             if kind.is_dir() {
