@@ -2702,8 +2702,48 @@ mod tests {
         Ok(())
     }
 
+    // Pin the job-level scalar. A comment, a step's run script, or a block of
+    // runner labels must never satisfy the hosted capacity contract.
+    fn require_hosted_runner(job: &str) -> Result<()> {
+        let mut lines = job
+            .lines()
+            .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+            .peekable();
+        let mut found = false;
+        while let Some(line) = lines.next() {
+            let Some(value) = line.strip_prefix("    runs-on:") else {
+                continue;
+            };
+            anyhow::ensure!(
+                !found
+                    && value.trim() == "ubuntu-latest"
+                    && !lines.peek().is_some_and(|next| next.starts_with("     ")),
+                "light proof requires a single-line runs-on: ubuntu-latest"
+            );
+            found = true;
+        }
+        anyhow::ensure!(found, "missing job-level runs-on: ubuntu-latest");
+        Ok(())
+    }
+
     #[test]
-    fn routed_docs_policy_job_uses_tiny_runner_with_fork_guard() -> Result<()> {
+    fn routed_light_runner_rejects_comments_nested_keys_and_runner_blocks() -> Result<()> {
+        require_hosted_runner("    runs-on: ubuntu-latest\n")?;
+        for job in [
+            "    # runs-on: ubuntu-latest\n    runs-on: self-hosted",
+            "    runs-on:\n      group: em-ci-tiny\n      labels: [self-hosted, linux, x64]",
+            "        runs-on: ubuntu-latest",
+            "    runs-on: ubuntu-latest\n      self-hosted",
+            "    runs-on: ubuntu-latest\n    # comment\n      self-hosted",
+            "    runs-on: ubuntu-latest\n    runs-on: self-hosted",
+        ] {
+            assert!(require_hosted_runner(job).is_err(), "accepted {job}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn routed_docs_policy_job_uses_hosted_runner_with_fork_guard() -> Result<()> {
         let workflow_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../.github/workflows/em-ci-routed-rust.yml");
         let workflow = fs::read_to_string(&workflow_path)
@@ -2719,8 +2759,6 @@ mod tests {
         for expected in [
             "target == 'docs'",
             "github.event.pull_request.head.repo.full_name == github.repository",
-            "group: em-ci-tiny",
-            "labels: [self-hosted, linux, x64, em-ci, trusted-pr, rust, rust-tiny]",
             "persist-credentials: false",
         ] {
             assert!(
@@ -2728,6 +2766,7 @@ mod tests {
                 "docs/policy light job missing trust or runner contract: {expected}"
             );
         }
+        require_hosted_runner(job)?;
         Ok(())
     }
 
@@ -2802,7 +2841,7 @@ mod tests {
     }
 
     #[test]
-    fn routed_workflow_validation_job_uses_tiny_runner_with_fork_guard() -> Result<()> {
+    fn routed_workflow_validation_job_uses_hosted_runner_with_fork_guard() -> Result<()> {
         let workflow_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../.github/workflows/em-ci-routed-rust.yml");
         let workflow = fs::read_to_string(&workflow_path)
@@ -2820,8 +2859,6 @@ mod tests {
             "target == 'workflow'",
             "github.event_name != 'pull_request'",
             "github.event.pull_request.head.repo.full_name == github.repository",
-            "group: em-ci-tiny",
-            "labels: [self-hosted, linux, x64, em-ci, trusted-pr, rust, rust-tiny]",
             "persist-credentials: false",
             "workflow YAML validation requires Python 3 with PyYAML or Ruby YAML",
         ] {
@@ -2830,7 +2867,12 @@ mod tests {
                 "workflow validation job missing runner or trust contract: {expected}"
             );
         }
-        assert!(!job.contains("runs-on: ubuntu-latest"));
+        anyhow::ensure!(
+            job.lines()
+                .any(|line| line == "        run: cargo test -p xtask routed_"),
+            "workflow validation must execute all routed contract tests"
+        );
+        require_hosted_runner(job)?;
         Ok(())
     }
 
@@ -3143,7 +3185,7 @@ jobs:
             "\"surface\": \"goal_manifest\"",
             "\"reason\": \"implementation or unknown surface; route to broad Rust proof\"",
             "\"route_reasons\": route_reasons",
-            "cargo test -p xtask routed_rust_workflow_uses_org_runner_discovery_and_capacity_contract",
+            "\"cargo test -p xtask routed_\",",
             "\"local_reproduction\": local_reproduction",
             "Upload proof route receipt",
             "name: proof-route",
