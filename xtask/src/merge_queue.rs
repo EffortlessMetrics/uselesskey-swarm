@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::target_output;
 
+const ROUTED_WORKFLOW: &str = "em-ci-routed-rust.yml";
 const DEFAULT_OUT: &str = "target/source-of-truth/merge-queue-check.json";
 const LOCK_DIR: &str = "target/check-merge-queue.lock";
 
@@ -136,15 +137,21 @@ fn read_runs_json(path: &Path) -> Result<Vec<WorkflowRun>> {
     parse_runs_json(&text).with_context(|| format!("failed to parse {}", path.display()))
 }
 
-fn fetch_runs(options: &MergeQueueOptions) -> Result<Vec<WorkflowRun>> {
+fn runs_command(options: &MergeQueueOptions) -> Command {
+    // Restrict the API request before pagination. A string of scheduled runs can
+    // otherwise hide the latest main push and turn known failures into Unknown.
     let mut cmd = Command::new("gh");
     cmd.args([
         "run",
         "list",
+        "--workflow",
+        ROUTED_WORKFLOW,
+        "--event",
+        "push",
         "--branch",
         &options.main_branch,
         "--limit",
-        "10",
+        "1",
         "--json",
         "databaseId,workflowName,status,conclusion,createdAt,updatedAt,headSha,url,event",
     ]);
@@ -152,7 +159,11 @@ fn fetch_runs(options: &MergeQueueOptions) -> Result<Vec<WorkflowRun>> {
         cmd.args(["--repo", repo]);
     }
 
-    let output = cmd
+    cmd
+}
+
+fn fetch_runs(options: &MergeQueueOptions) -> Result<Vec<WorkflowRun>> {
+    let output = runs_command(options)
         .output()
         .context("failed to invoke `gh run list` for merge queue check")?;
     if !output.status.success() {
@@ -302,6 +313,35 @@ mod tests {
             repo: Some("EffortlessMetrics/uselesskey-swarm".to_string()),
             ..MergeQueueOptions::default()
         }
+    }
+
+    #[test]
+    fn requests_only_routed_pushes_for_the_selected_branch_and_repo() {
+        let opts = MergeQueueOptions {
+            main_branch: "integration".into(),
+            repo: Some("test/alternate".into()),
+            ..MergeQueueOptions::default()
+        };
+        let command = runs_command(&opts);
+        let args: Vec<_> = command.get_args().collect();
+        for (name, value) in [
+            ("--workflow", "em-ci-routed-rust.yml"),
+            ("--event", "push"),
+            ("--branch", "integration"),
+            ("--repo", "test/alternate"),
+            ("--limit", "1"),
+        ] {
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair[0] == name && pair[1] == value),
+                "missing {name} {value}"
+            );
+        }
+        assert!(
+            !runs_command(&MergeQueueOptions::default())
+                .get_args()
+                .any(|arg| arg == "--repo")
+        );
     }
 
     #[test]
