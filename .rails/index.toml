@@ -99,6 +99,18 @@ status = "closed"
 path = ".rails/lanes/RAILS-LANE-0001-framework-footprint/lane.toml"
 title = "Rails framework footprint"
 
+[[proposal]]
+id = "RAILS-PROP-0001"
+status = "draft"
+path = ".rails/proposals/RAILS-PROP-0001-review-forward-quality-recovery.md"
+title = "Review-forward quality recovery"
+
+[[lane]]
+id = "RAILS-LANE-0002"
+status = "draft"
+path = ".rails/lanes/RAILS-LANE-0002-quality-runway/lane.toml"
+title = "Quality runway and maintenance queue"
+
 [external_namespaces]
 codex = ".codex"
 speckit = ".spec"
