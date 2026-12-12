@@ -27,6 +27,29 @@ output under `target/`.
 
 ## What It Proves
 
+### Repeating or recovering a generation
+
+Give each recipe its own directory. Repeating a generation with identical files
+does no writes inside the existing bundle. A change of seed, label, format or
+profile that produces different bytes requires a new or empty directory.
+Generation refuses to replace a nonmatching bundle or remove unrelated files.
+Keep exports and audit reports in a separate directory.
+
+The CLI builds a private candidate next to the destination. For a new path it
+renames the completed directory into place on the same filesystem. For an
+existing empty directory it creates files exclusively and finishes the reserved
+manifest last. Readers may see an incomplete bundle during that copy. If the
+process stops, audit rejects an absent or unfinished manifest. Retry in a
+fresh directory and review partial files before removing anything. A hard stop
+can leave a sibling `.uselesskey-stage-*` directory with test material. Use a
+trusted, writable parent directory and one writer at a time. No cross-platform
+atomic directory replacement or power-loss durability is assumed.
+
+Current bundles report `scope: directory` and reject unmanaged files, links and
+special files. Legacy manifests without artifact metadata report
+`scope: manifest`. This only verifies the listed recipe and says nothing about
+other files being safe to share. Use strict audit for a full inventory check.
+
 `verify-bundle` proves local bundle consistency:
 
 - `manifest.json` is present and parseable;

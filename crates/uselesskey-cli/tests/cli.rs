@@ -2920,6 +2920,7 @@ fn verify_bundle_accepts_legacy_manifest_without_profile_metadata() -> TestResul
     verify
         .assert()
         .success()
+        .stdout(predicate::str::contains("\"scope\": \"manifest\""))
         .stdout(predicate::str::contains("\"status\": \"ok\""));
     Ok(())
 }

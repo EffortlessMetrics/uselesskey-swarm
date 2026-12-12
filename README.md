@@ -473,11 +473,11 @@ uselesskey export k8s \
     --bundle-dir target/uselesskey-bundle \
     --name uselesskey-fixtures \
     --namespace tests \
-    --out target/uselesskey-bundle/secret.yaml
+    --out target/uselesskey-exports/secret.yaml
 
 uselesskey export vault-kv-json \
     --bundle-dir target/uselesskey-bundle \
-    --out target/uselesskey-bundle/kv-v2.json
+    --out target/uselesskey-exports/kv-v2.json
 ```
 
 The `oidc` profile emits an OIDC/JWKS contract pack with valid JWKS and JWT-shape fixtures plus duplicate-`kid`, missing-`kid`, `alg: none`, and bad-audience negatives:

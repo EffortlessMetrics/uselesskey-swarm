@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MalformedCanonicalPayload` to the public `NearMissScenario` enum and make
   that enum non-exhaustive. Downstream matches must include a wildcard arm;
   these webhook fixture APIs are not part of the published `0.9.1` surface.
+- The CLI now refuses to mix bundles with unrelated files or overwrite a
+  different recipe. Use a fresh or empty directory when changing inputs.
+  Keep exports and audit reports outside the verified bundle. Identical
+  reruns leave existing files untouched.
 
 ### Removed
 

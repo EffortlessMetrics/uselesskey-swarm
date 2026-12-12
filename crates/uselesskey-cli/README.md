@@ -64,12 +64,17 @@ cargo run -p uselesskey-cli -- export k8s \
   --bundle-dir target/uselesskey-bundle \
   --name uselesskey-fixtures \
   --namespace tests \
-  --out target/uselesskey-bundle/secret.yaml
+  --out target/uselesskey-exports/secret.yaml
 
 cargo run -p uselesskey-cli -- export vault-kv-json \
   --bundle-dir target/uselesskey-bundle \
-  --out target/uselesskey-bundle/kv-v2.json
+  --out target/uselesskey-exports/kv-v2.json
 ```
+
+Use a new or empty directory for each recipe. Running the same command again
+reuses a byte-identical bundle without writing to it. If the recipe changes,
+a file is missing, or there are extra files, choose a fresh `--out` path.
+Keep exports and audit reports outside the input bundle.
 
 `verify-bundle` reloads `manifest.json`, regenerates the expected artifacts from
 the recorded seed/label/format/profile, and fails if any file or manifest

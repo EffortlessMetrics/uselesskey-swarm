@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod bundle_output;
+
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
@@ -131,7 +133,8 @@ struct BundleArgs {
     #[arg(long, default_value = "scanner-safe")]
     profile: BundleProfile,
     /// Output directory for the generated bundle [default: the profile's
-    /// `target/uselesskey-*` path].
+    /// `target/uselesskey-*` path]. Use a new or empty directory. An identical
+    /// existing bundle is reused without overwriting any files.
     #[arg(long)]
     out: Option<PathBuf>,
     /// Explain the profile, generated files, audit path, and boundary without writing files.
@@ -680,9 +683,15 @@ fn run_bundle(args: BundleArgs) -> Result<()> {
         .out
         .clone()
         .unwrap_or_else(|| PathBuf::from(args.profile.output_dir_hint()));
-    fs::create_dir_all(&out_dir)
-        .with_context(|| format!("failed to create bundle directory {}", out_dir.display()))?;
+    let manifest = bundle_output::publish(&out_dir, |stage| build_bundle(args, stage))?;
 
+    emit_artifact(
+        &Artifact::Json(json!({"bundle_dir": out_dir, "manifest": manifest})),
+        None,
+    )
+}
+
+fn build_bundle(args: BundleArgs, out_dir: &Path) -> Result<BundleManifest> {
     let fx = Factory::deterministic_from_str(&args.seed);
     let mut files = Vec::new();
     let mut artifacts = Vec::new();
@@ -693,7 +702,7 @@ fn run_bundle(args: BundleArgs) -> Result<()> {
                 .with_context(|| format!("failed to generate {}", entry.name()))?;
         let file_name = entry.file_name(bundle_format, &artifact);
         let file = out_dir.join(&file_name);
-        write_artifact_to_path(&artifact, &file)?;
+        bundle_output::write_new(&file, &artifact_bytes(&artifact)?)?;
         files.push(file_name.clone());
         artifacts.push(bundle_artifact_record(
             entry,
@@ -715,7 +724,7 @@ fn run_bundle(args: BundleArgs) -> Result<()> {
             &artifacts,
         )?;
         let file = out_dir.join(&receipt.path);
-        write_artifact_to_path(&receipt_artifact, &file)?;
+        bundle_output::write_new(&file, &artifact_bytes(&receipt_artifact)?)?;
         files.push(receipt.path.clone());
     }
 
@@ -729,13 +738,7 @@ fn run_bundle(args: BundleArgs) -> Result<()> {
         artifacts,
         receipts,
     };
-    let manifest_path = out_dir.join("manifest.json");
-    fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?)?;
-
-    emit_artifact(
-        &Artifact::Json(json!({"bundle_dir": out_dir, "manifest": manifest})),
-        None,
-    )
+    Ok(manifest)
 }
 
 fn run_verify_bundle(args: VerifyBundleArgs) -> Result<()> {
@@ -743,13 +746,14 @@ fn run_verify_bundle(args: VerifyBundleArgs) -> Result<()> {
     let manifest_path = bundle_dir.join("manifest.json");
     let manifest = load_bundle_manifest(&manifest_path)
         .with_context(|| format!("invalid bundle manifest {}", manifest_path.display()))?;
-    let files = verify_bundle_manifest(&bundle_dir, &manifest)
+    let files = verify_bundle_directory(&bundle_dir, &manifest)
         .with_context(|| format!("failed to verify bundle {}", bundle_dir.display()))?;
 
     emit_artifact(
         &Artifact::Json(json!({
             "verify_bundle": {
                 "status": "ok",
+                "scope": verification_scope(&manifest),
                 "bundle_dir": bundle_dir,
                 "manifest": manifest_path,
                 "count": files.len(),
@@ -762,10 +766,11 @@ fn run_verify_bundle(args: VerifyBundleArgs) -> Result<()> {
 
 fn run_inspect_bundle(args: InspectBundleArgs) -> Result<()> {
     let bundle_dir = args.bundle_dir()?.to_path_buf();
+    bundle_output::check_output(&bundle_dir, args.out.as_deref())?;
     let manifest_path = bundle_dir.join("manifest.json");
     let manifest = load_bundle_manifest(&manifest_path)
         .with_context(|| format!("invalid bundle manifest {}", manifest_path.display()))?;
-    let files = verify_bundle_manifest(&bundle_dir, &manifest)
+    let files = verify_bundle_directory(&bundle_dir, &manifest)
         .with_context(|| format!("failed to verify bundle {}", bundle_dir.display()))?;
     let summary = render_bundle_inspection_summary(&manifest, files.len());
 
@@ -777,6 +782,7 @@ fn run_audit_bundle(args: AuditBundleArgs) -> Result<()> {
         bail!("audit-bundle --summary cannot be combined with --ci");
     }
 
+    bundle_output::check_output(args.bundle_dir()?, args.out.as_deref())?;
     if args.ci {
         return run_audit_bundle_ci(args);
     }
@@ -895,12 +901,14 @@ fn run_export(args: ExportArgs) -> Result<()> {
 }
 
 fn run_export_k8s(args: ExportK8sArgs) -> Result<()> {
+    bundle_output::check_output(&args.bundle_dir, args.out.as_deref())?;
     let artifacts = load_bundle_export_artifacts(&args.bundle_dir)?;
     let payload = render_k8s_secret_yaml(&args.name, args.namespace.as_deref(), &artifacts);
     emit_artifact(&Artifact::Text(payload), args.out.as_deref())
 }
 
 fn run_export_vault_kv_json(args: ExportVaultKvJsonArgs) -> Result<()> {
+    bundle_output::check_output(&args.bundle_dir, args.out.as_deref())?;
     let artifacts = load_bundle_export_artifacts(&args.bundle_dir)?;
     let payload = render_vault_kv_json(&artifacts).context("failed to render Vault KV payload")?;
     emit_artifact(&Artifact::Text(payload), args.out.as_deref())
@@ -976,6 +984,7 @@ fn run_verify(args: VerifyArgs) -> Result<()> {
 }
 
 fn load_bundle_manifest(path: &Path) -> Result<BundleManifest> {
+    bundle_output::check_manifest(path)?;
     let raw =
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
     let manifest: BundleManifest = serde_json::from_str(&raw)
@@ -984,6 +993,29 @@ fn load_bundle_manifest(path: &Path) -> Result<BundleManifest> {
         bail!("unsupported bundle manifest version {}", manifest.version);
     }
     Ok(manifest)
+}
+
+fn verification_scope(manifest: &BundleManifest) -> &'static str {
+    if manifest.artifacts.is_empty() {
+        "manifest"
+    } else {
+        "directory"
+    }
+}
+
+fn verify_bundle_directory(bundle_dir: &Path, manifest: &BundleManifest) -> Result<Vec<String>> {
+    ensure_manifest_paths_safe(manifest)?;
+    // Legacy manifests intentionally omit the receipt files. Keep their
+    // historical verification contract, with the narrower scope made explicit.
+    if manifest.artifacts.is_empty() {
+        bundle_output::check_legacy_paths(bundle_dir, &manifest.files)?;
+    } else {
+        if manifest.receipts.is_empty() {
+            bail!("bundle verification failed: receipt metadata missing");
+        }
+        bundle_output::check_inventory(bundle_dir, &manifest.files)?;
+    }
+    verify_bundle_manifest(bundle_dir, manifest)
 }
 
 fn verify_bundle_manifest(bundle_dir: &Path, manifest: &BundleManifest) -> Result<Vec<String>> {
@@ -1187,6 +1219,7 @@ fn render_bundle_inspection_summary(
             "Symmetric secret material: {}\n",
             "Runtime material artifacts: {}\n",
             "Verification: ok\n",
+            "Verification scope: {}\n",
             "Receipts: {}\n",
             "Durable audit receipt: uselesskey audit-bundle <bundle-dir> --out <audit-dir>\n",
             "Proof/check path: {}\n",
@@ -1202,6 +1235,7 @@ fn render_bundle_inspection_summary(
         yes_no_unknown(private_key_material),
         yes_no_unknown(symmetric_secret_material),
         count_or_unknown(runtime_material_count),
+        verification_scope(manifest),
         receipts,
         proof_path,
         files,
@@ -1222,23 +1256,7 @@ fn build_bundle_audit(bundle_dir: &Path) -> Result<BundleAudit> {
         .map_err(|err| anyhow::anyhow!("unsupported_profile: {err}"))?;
     let info = profile_info(profile);
 
-    let actual_files = collect_bundle_files(bundle_dir)?;
-    let expected_files = expected_bundle_file_set(&manifest.files);
-    let actual_file_set = actual_files.into_iter().collect::<BTreeSet<_>>();
-    let missing_files = expected_files
-        .difference(&actual_file_set)
-        .cloned()
-        .collect::<Vec<_>>();
-    let unexpected_files = actual_file_set
-        .difference(&expected_files)
-        .cloned()
-        .collect::<Vec<_>>();
-    if !missing_files.is_empty() {
-        bail!("missing_artifact: {}", missing_files.join(", "));
-    }
-    if !unexpected_files.is_empty() {
-        bail!("unexpected_artifact: {}", unexpected_files.join(", "));
-    }
+    bundle_output::check_inventory(bundle_dir, &manifest.files)?;
 
     let receipt_kinds = manifest
         .receipts
@@ -1290,8 +1308,8 @@ fn build_bundle_audit(bundle_dir: &Path) -> Result<BundleAudit> {
         files,
         artifacts,
         receipts: manifest.receipts.clone(),
-        missing_files,
-        unexpected_files,
+        missing_files: Vec::new(),
+        unexpected_files: Vec::new(),
         checks: vec![
             BundleAuditCheck::pass("manifest", "invalid_manifest", "manifest parsed"),
             BundleAuditCheck::pass(
@@ -1481,7 +1499,10 @@ fn is_safe_bundle_relative_path(path: &str) -> bool {
     if has_windows_absolute_or_drive_prefix(path) {
         return false;
     }
-    if path.split(['/', '\\']).any(str::is_empty) {
+    if path
+        .split(['/', '\\'])
+        .any(|part| matches!(part, "" | ".."))
+    {
         return false;
     }
 
@@ -1506,38 +1527,6 @@ fn bundle_manifest_path_context(path: &str) -> String {
     } else {
         path.escape_default().to_string()
     }
-}
-
-fn collect_bundle_files(bundle_dir: &Path) -> Result<Vec<String>> {
-    let mut stack = vec![bundle_dir.to_path_buf()];
-    let mut files = Vec::new();
-    while let Some(dir) = stack.pop() {
-        for entry in
-            fs::read_dir(&dir).with_context(|| format!("failed to read {}", dir.display()))?
-        {
-            let entry = entry?;
-            let path = entry.path();
-            let metadata = entry.metadata()?;
-            if metadata.is_dir() {
-                stack.push(path);
-            } else if metadata.is_file() {
-                let relative = path.strip_prefix(bundle_dir).with_context(|| {
-                    format!("failed to make {} relative to bundle", path.display())
-                })?;
-                files.push(display_path(relative));
-            }
-        }
-    }
-    files.sort();
-    Ok(files)
-}
-
-fn expected_bundle_file_set(files: &[String]) -> BTreeSet<String> {
-    files
-        .iter()
-        .cloned()
-        .chain(std::iter::once("manifest.json".to_string()))
-        .collect()
 }
 
 fn validate_audit_surface_receipt(bundle_dir: &Path, manifest: &BundleManifest) -> Result<()> {
@@ -2346,6 +2335,7 @@ mod tests {
             "./receipts/audit-surface.json"
         ));
         assert!(!is_safe_bundle_relative_path("../escape.json"));
+        assert!(!is_safe_bundle_relative_path(r"receipts\..\escape.json"));
         assert!(!is_safe_bundle_relative_path("receipts/../escape.json"));
         assert!(!is_safe_bundle_relative_path("/tmp/secret.pem"));
         assert!(!is_safe_bundle_relative_path(r"\secret.pem"));
@@ -2911,7 +2901,7 @@ fn load_bundle_export_artifacts(bundle_dir: &Path) -> Result<Vec<ExportArtifact>
     let manifest_path = bundle_dir.join("manifest.json");
     let manifest = load_bundle_manifest(&manifest_path)
         .with_context(|| format!("invalid bundle manifest {}", manifest_path.display()))?;
-    verify_bundle_manifest(bundle_dir, &manifest)
+    verify_bundle_directory(bundle_dir, &manifest)
         .with_context(|| format!("failed to verify bundle {}", bundle_dir.display()))?;
 
     if manifest.artifacts.is_empty() {

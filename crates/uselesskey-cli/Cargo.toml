@@ -17,6 +17,7 @@ documentation = "https://docs.rs/uselesskey-cli"
 [features]
 default = ["generate", "rsa-materialize"]
 generate = [
+    "dep:tempfile",
     "dep:uselesskey-rsa",
     "dep:uselesskey-ecdsa",
     "dep:uselesskey-ed25519",
@@ -36,6 +37,7 @@ path = "src/main.rs"
 required-features = ["generate"]
 
 [dependencies]
+tempfile = { workspace = true, optional = true }
 anyhow.workspace = true
 base64.workspace = true
 clap.workspace = true
