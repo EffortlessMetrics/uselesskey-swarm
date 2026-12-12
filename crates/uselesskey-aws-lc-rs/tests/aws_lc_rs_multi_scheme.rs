@@ -6,11 +6,24 @@
 //! - Signature size validation
 //! - Multiple messages with the same key
 
+#[cfg(all(
+    feature = "native",
+    any(not(windows), has_nasm),
+    any(feature = "rsa", feature = "ecdsa", feature = "ed25519")
+))]
 mod testutil;
 
-#[cfg(all(feature = "native", any(not(windows), has_nasm)))]
+#[cfg(all(
+    feature = "native",
+    any(not(windows), has_nasm),
+    any(feature = "rsa", feature = "ecdsa", feature = "ed25519")
+))]
 use testutil::fx;
-#[cfg(all(feature = "native", any(not(windows), has_nasm)))]
+#[cfg(all(
+    feature = "native",
+    any(not(windows), has_nasm),
+    any(feature = "rsa", feature = "ecdsa", feature = "ed25519")
+))]
 use uselesskey_core::{Factory, Seed};
 
 // =========================================================================

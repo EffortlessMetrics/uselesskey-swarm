@@ -335,7 +335,7 @@ pub use uselesskey_pgp::{DOMAIN_PGP_KEYPAIR, PgpFactoryExt, PgpKeyPair, PgpSpec}
 #[cfg(feature = "x509")]
 pub use uselesskey_x509::{
     ChainNegative, ChainSpec, DOMAIN_X509_CERT, DOMAIN_X509_CHAIN, KeyUsage, NotBeforeOffset,
-    X509Cert, X509Chain, X509FactoryExt, X509Negative, X509Spec,
+    X509Cert, X509Chain, X509ChainError, X509FactoryExt, X509Negative, X509Spec,
 };
 
 /// Common imports for tests.
@@ -385,6 +385,7 @@ pub mod prelude {
 
     #[cfg(feature = "x509")]
     pub use crate::{
-        ChainNegative, ChainSpec, X509Cert, X509Chain, X509FactoryExt, X509Negative, X509Spec,
+        ChainNegative, ChainSpec, X509Cert, X509Chain, X509ChainError, X509FactoryExt,
+        X509Negative, X509Spec,
     };
 }

@@ -85,7 +85,7 @@ impl ChainSpec {
         self
     }
 
-    /// Set the RSA key size in bits.
+    /// Set the RSA key size in bits. The signing backend supports 2048, 3072, or 4096 bits.
     pub fn with_rsa_bits(mut self, bits: usize) -> Self {
         self.rsa_bits = bits;
         self

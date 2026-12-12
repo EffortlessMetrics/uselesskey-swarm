@@ -37,6 +37,23 @@ target/uselesskey-webhook-audit/bundle-audit.json
 target/uselesskey-webhook-audit/bundle-audit.md
 ```
 
+## Run a standalone example
+
+Each of the 15 Cargo projects below has its own workspace. Copy one complete
+directory and run `cargo test` there to exercise the published dependencies.
+For example, from this checkout on a Unix shell run
+
+```bash
+consumer="$(mktemp -d)"
+cp -R examples/external/oidc-test-server-validation "$consumer/"
+(cd "$consumer/oidc-test-server-validation" && cargo test)
+```
+
+The `ci-recipes/` directory contains workflow templates. The repository's
+`cargo xtask` commands in the table are separate checks. With `--path .`
+they deliberately use the local product crates. The smoke harness rejects
+private helpers and source overrides before selecting a dependency source.
+
 ## Pick A Job
 
 | Job | Example | Proof path |
