@@ -1688,6 +1688,15 @@ fn retry_wait_at(stderr: &str, now: time::OffsetDateTime) -> Option<u64> {
         &time::format_description::well_known::Rfc2822,
     )
     .ok()?;
+    // time's RFC 2822 parser consumes the weekday without checking that
+    // it agrees with the calendar date. Preserve the malformed-date fallback.
+    let weekday = retry_at
+        .date()
+        .format(time::macros::format_description!("[weekday repr:short]"))
+        .ok()?;
+    if !timestamp_str.starts_with(&weekday) {
+        return None;
+    }
     let delta = (retry_at - now).whole_seconds();
     // Add 15s buffer; minimum 5s wait
     let wait = (delta + 15).max(5) as u64;
@@ -8937,6 +8946,13 @@ uselesskey = { version = "0.4.0", features = ["rsa"] }
         let stderr = "Please try again after Sun, 08 Mar 2026 06:57:08 GMT";
         let now = time::macros::datetime!(2026-03-08 06:56:08 UTC);
         assert_eq!(retry_wait_at(stderr, now), Some(75));
+    }
+
+    #[test]
+    fn parse_retry_after_rejects_weekday_inconsistent_with_date() {
+        let stderr = "Please try again after Mon, 08 Mar 2026 06:57:08 GMT";
+        let now = time::macros::datetime!(2026-03-08 06:56:08 UTC);
+        assert_eq!(retry_wait_at(stderr, now), None);
     }
 
     #[test]
