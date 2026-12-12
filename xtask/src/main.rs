@@ -2314,6 +2314,16 @@ struct PrLiteHeavyRouting {
     hosted_only: Vec<String>,
 }
 
+impl PrLiteReceipt {
+    fn finish(&mut self, result: &Result<()>) {
+        self.status = if result.is_err() || self.steps.iter().any(|step| step.status == "failed") {
+            "failed".to_string()
+        } else {
+            "pass".to_string()
+        };
+    }
+}
+
 fn pr_lite(format: PrLiteFormat) -> Result<()> {
     let workspace_root = workspace_root_path();
     let base_ref = resolve_base_ref();
@@ -2326,11 +2336,7 @@ fn pr_lite(format: PrLiteFormat) -> Result<()> {
     let mut receipt = pr_lite_receipt(&base_ref, changed_paths, &impacted);
 
     let result = run_pr_lite_steps(&workspace_root, &plan, &impacted, &mut receipt);
-    receipt.status = if receipt.steps.iter().any(|step| step.status == "failed") {
-        "failed".to_string()
-    } else {
-        "pass".to_string()
-    };
+    receipt.finish(&result);
 
     write_pr_lite_receipts(&workspace_root, &receipt)?;
 
@@ -2576,7 +2582,13 @@ fn run_pr_lite_steps(
     }
 
     if plan.run_fuzz && cargo_fuzz_available() {
-        let host = host_target_triple()?;
+        let host = pr_lite_run_step(
+            receipt,
+            "fuzz-host",
+            &["rustc", "-vV"],
+            &[],
+            host_target_triple,
+        )?;
         let args = fuzz_build_args(&host);
         let mut command = vec!["cargo"];
         command.extend(args);
@@ -2618,20 +2630,20 @@ fn cargo_fuzz_available() -> bool {
         .unwrap_or(false)
 }
 
-fn pr_lite_run_step<F>(
+fn pr_lite_run_step<T, F>(
     receipt: &mut PrLiteReceipt,
     name: &str,
     command: &[&str],
     artifacts: &[&str],
     f: F,
-) -> Result<()>
+) -> Result<T>
 where
-    F: FnOnce() -> Result<()>,
+    F: FnOnce() -> Result<T>,
 {
     eprintln!("==> {name}");
     let start = Instant::now();
     match f() {
-        Ok(()) => {
+        Ok(value) => {
             let duration_ms = start.elapsed().as_millis() as u64;
             eprintln!("==> {name} [ok]");
             receipt.steps.push(PrLiteStepReceipt {
@@ -2642,7 +2654,7 @@ where
                 details: None,
                 artifacts: artifacts_to_strings(artifacts),
             });
-            Ok(())
+            Ok(value)
         }
         Err(err) => {
             let duration_ms = start.elapsed().as_millis() as u64;
@@ -9430,6 +9442,28 @@ uselesskey = { version = "0.4.0", features = ["rsa"] }
         assert!(markdown.contains("Status: `pass`"));
         assert!(markdown.contains("Hosted-Only Evidence"));
         assert!(markdown.contains("not full hosted proof"));
+    }
+
+    #[test]
+    fn pr_lite_records_host_probe_failure_instead_of_claiming_a_pass() {
+        let impacted = pr_lite_test_impacted_report();
+        let mut receipt = pr_lite_receipt("origin/main", impacted.changed_paths.clone(), &impacted);
+        let result = pr_lite_run_step(&mut receipt, "fuzz-host", &["rustc", "-vV"], &[], || {
+            bail!("could not determine host target triple")
+        });
+        receipt.finish(&result);
+        assert!(result.is_err());
+        assert_eq!(receipt.status, "failed");
+        assert_eq!(receipt.steps.len(), 1);
+        assert_eq!(receipt.steps[0].command, ["rustc", "-vV"]);
+        assert_eq!(receipt.steps[0].status, "failed");
+        assert_eq!(
+            receipt.steps[0].details.as_deref(),
+            Some("could not determine host target triple")
+        );
+        receipt.steps.clear();
+        receipt.finish(&result);
+        assert_eq!(receipt.status, "failed");
     }
 
     #[test]

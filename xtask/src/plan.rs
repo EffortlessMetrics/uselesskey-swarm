@@ -156,7 +156,8 @@ fn is_xtask_change(path: &str) -> bool {
 }
 
 fn is_fuzz_change(path: &str) -> bool {
-    path.ends_with(".rs") && path.starts_with("fuzz/")
+    matches!(path, "fuzz/Cargo.toml" | "fuzz/Cargo.lock")
+        || (path.ends_with(".rs") && path.starts_with("fuzz/"))
 }
 
 fn is_root_tests_change(path: &str) -> bool {
@@ -433,6 +434,21 @@ mod tests {
         let paths = vec!["crates/uselesskey-bdd/features/rsa.feature".to_string()];
         let plan = build_plan(&paths);
         assert!(plan.run_bdd);
+    }
+
+    #[test]
+    fn fuzz_manifest_and_lock_changes_build_fuzzers() {
+        for path in ["fuzz/Cargo.toml", "fuzz/Cargo.lock", r"fuzz\Cargo.lock"] {
+            let plan = build_plan(&[path.to_string()]);
+            assert!(
+                plan.run_fuzz,
+                "{path} should build the isolated fuzz workspace"
+            );
+            assert!(!plan.run_bdd);
+        }
+        for path in ["fuzz/README.md", "Cargo.lock", "xtask/Cargo.toml"] {
+            assert!(!build_plan(&[path.to_string()]).run_fuzz, "{path}");
+        }
     }
 
     #[test]
