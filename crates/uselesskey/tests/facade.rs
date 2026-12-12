@@ -82,6 +82,11 @@ fn webhook_near_miss_reexports_work() {
     use uselesskey::{NearMissScenario, WebhookFactoryExt, WebhookPayloadSpec};
 
     let fixture = testutil::fx().webhook_stripe("payment", WebhookPayloadSpec::Canonical);
+    let tampered = fixture.near_miss_tampered_payload();
+    assert_eq!(tampered.scenario, NearMissScenario::TamperedPayload);
+    assert!(tampered.headers == fixture.headers);
+    assert!(tampered.signature_input == fixture.signature_input);
+    assert!(tampered.payload != fixture.payload);
     let near_signature = fixture.near_miss_signature();
     let malformed = fixture.near_miss_malformed_canonical_payload();
 
