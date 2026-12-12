@@ -27,6 +27,13 @@ changed surfaces, the selected target, the router reason, merge blockers,
 required and advisory checks, skipped-by-policy notes, and local reproduction
 commands.
 
+For a PR test merge, the router checks that the second parent is the PR head
+and the first parent includes the event base. It compares the tested tree with
+that first parent so an intervening change on `main` cannot be attributed to
+the PR. A direct head checkout uses the merge base. Renames count both paths.
+An unverifiable PR comparison fails with `invalid_pr_diff`. Check the event
+SHAs and checkout history before retrying.
+
 The receipt also records the exact GitHub workflow `run_id`, `run_attempt`,
 commit `sha`, and `ref` that produced the routing decision. These fields bind
 the route evidence to one run; they do not replace the normalized check or
