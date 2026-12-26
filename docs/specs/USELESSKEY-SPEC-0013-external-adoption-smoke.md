@@ -161,6 +161,11 @@ Schema version 2 adds `projects[].consumer` for copied Cargo examples. Version 1
 records command outcomes only. CLI projects and skipped compatibility checks
 have no consumer test claim.
 
+When Cargo reuses an `xtask` built in a different checkout, the compiled
+workspace root can point at the wrong examples. A mismatch between Cargo's
+runtime and build manifest directories stops the command before it touches
+either checkout's receipts. Use a separate `CARGO_TARGET_DIR` per checkout.
+
 The top-level `mode` and `source` identify the request. The `git_sha` field
 identifies the checkout running the harness. Each project records
 the product packages from its own host-filtered Cargo resolution, including

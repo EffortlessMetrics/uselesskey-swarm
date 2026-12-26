@@ -80,7 +80,8 @@ Run proof modes sequentially in one checkout. The default path smoke,
 library-example smoke, and CI-recipe smoke all write
 `target/external-adoption-smoke/report.md` and
 `target/external-adoption-smoke/report.json`, so keep any receipt you need
-before running the next mode.
+before running the next mode. Use a separate `CARGO_TARGET_DIR` for each
+checkout so Cargo cannot reuse an `xtask` built against another worktree.
 
 In a [version 2 receipt](../../docs/specs/USELESSKEY-SPEC-0013-external-adoption-smoke.md#copied-project-receipts),
 read the requested `mode` and `source` alongside each project's

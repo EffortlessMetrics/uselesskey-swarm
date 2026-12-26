@@ -309,7 +309,28 @@ struct ExternalAdoptionStep {
 }
 
 pub fn run(root: &Path, options: RunOptions) -> Result<()> {
+    // A shared target directory can reuse an xtask with a different workspace
+    // root compiled into it. Check before copying examples or resetting output.
+    if std::env::var_os("CARGO_PKG_NAME").as_deref() == Some(OsStr::new(env!("CARGO_PKG_NAME")))
+        && let Some(current) = std::env::var_os("CARGO_MANIFEST_DIR")
+    {
+        check_harness_checkout(Path::new(env!("CARGO_MANIFEST_DIR")), Path::new(&current))?;
+    }
     run_with_matrix(root, options, run_matrix)
+}
+
+fn check_harness_checkout(compiled: &Path, current: &Path) -> Result<()> {
+    if compiled != current
+        && !matches!(
+            (compiled.canonicalize(), current.canonicalize()),
+            (Ok(a), Ok(b)) if a == b
+        )
+    {
+        bail!(
+            "Cargo reused xtask from a different checkout. Use a separate CARGO_TARGET_DIR per checkout."
+        );
+    }
+    Ok(())
 }
 
 fn run_with_matrix(
@@ -2332,6 +2353,16 @@ mod tests {
         );
 
         assert!(!cli_supports_command(help, "doctor"));
+    }
+
+    #[test]
+    fn a_shared_build_must_not_select_examples_from_another_checkout() -> Result<()> {
+        let built = tempfile::tempdir()?;
+        let other = tempfile::tempdir()?;
+        check_harness_checkout(built.path(), &built.path().canonicalize()?)?;
+        assert!(check_harness_checkout(built.path(), other.path()).is_err());
+        assert!(check_harness_checkout(&built.path().join("missing"), other.path()).is_err());
+        Ok(())
     }
 
     #[test]
