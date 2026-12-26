@@ -1,4 +1,6 @@
+mod consumer;
 mod dependencies;
+mod origins;
 
 use std::ffi::OsStr;
 use std::fs;
@@ -9,6 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
+use consumer::{ConsumerProof, TestPlan};
 use serde_json::Value;
 
 use crate::{git_head_sha, target_output};
@@ -25,42 +28,91 @@ const CI_RECIPE_PROFILES: &[&str] = &["scanner-safe", "oidc", "webhook", "tls"];
 const RUST_TEST_FIXTURES_EXAMPLE: ExternalExample = ExternalExample {
     name: "rust-test-fixtures",
     source_dir: "examples/external/rust-test-fixtures",
+    tests: TestPlan::Library(&[
+        "facade_generates_positive_rsa_jwk_fixture",
+        "facade_generates_negative_token_shape_for_parser_tests",
+        "facade_generates_jwt_claim_negatives_for_validator_tests",
+        "facade_generates_jwt_parser_negatives_for_validator_tests",
+    ]),
 };
 const WEBHOOK_VERIFIER_EXAMPLE: ExternalExample = ExternalExample {
     name: "webhook-verifier",
     source_dir: "examples/external/webhook-verifier",
+    tests: TestPlan::Library(&["webhook_fixtures_exercise_positive_and_negative_paths"]),
 };
 const OIDC_JWKS_VALIDATION_EXAMPLE: ExternalExample = ExternalExample {
     name: "oidc-jwks-validation",
     source_dir: "examples/external/oidc-jwks-validation",
+    tests: TestPlan::Integration(
+        "validator_workflow",
+        &[
+            "accepts_valid_jwks",
+            "rejects_duplicate_kid",
+            "rejects_duplicate_key",
+            "rejects_empty_keys",
+            "rejects_wrong_kty",
+            "rejects_unsupported_alg",
+            "rejects_duplicate_key_set_member",
+            "rejects_missing_kid",
+        ],
+    ),
 };
 const OIDC_TEST_SERVER_VALIDATION_EXAMPLE: ExternalExample = ExternalExample {
     name: "oidc-test-server-validation",
     source_dir: "examples/external/oidc-test-server-validation",
+    tests: TestPlan::Library(&[
+        "oidc_test_server_serves_discovery_and_jwks",
+        "oidc_test_server_switches_deterministic_jwks_phases",
+        "oidc_test_server_exercises_cache_headers_and_route_flags",
+    ]),
 };
 const TLS_CHAIN_VALIDATION_EXAMPLE: ExternalExample = ExternalExample {
     name: "tls-chain-validation",
     source_dir: "examples/external/tls-chain-validation",
+    tests: TestPlan::Library(&["tls_chain_fixtures_build_rustls_configs_from_a_clean_project"]),
 };
 const WEBAUTHN_CEREMONY_VALIDATION_EXAMPLE: ExternalExample = ExternalExample {
     name: "webauthn-ceremony-validation",
     source_dir: "examples/external/webauthn-ceremony-validation",
+    tests: TestPlan::Library(&[
+        "webauthn_fixtures_exercise_registration_and_assertion_paths",
+        "webauthn_negative_inputs_are_stable_without_committed_payloads",
+    ]),
 };
 const PKCS11_MOCK_VALIDATION_EXAMPLE: ExternalExample = ExternalExample {
     name: "pkcs11-mock-validation",
     source_dir: "examples/external/pkcs11-mock-validation",
+    tests: TestPlan::Library(&[
+        "pkcs11_mock_exercises_slot_key_and_signature_paths",
+        "pkcs11_mock_negative_paths_are_stable_without_committed_payloads",
+    ]),
 };
 const SSH_FIXTURE_VALIDATION_EXAMPLE: ExternalExample = ExternalExample {
     name: "ssh-fixture-validation",
     source_dir: "examples/external/ssh-fixture-validation",
+    tests: TestPlan::Library(&[
+        "ssh_key_fixtures_exercise_private_and_authorized_key_paths",
+        "ssh_certificate_fixtures_exercise_principals_and_validity_paths",
+        "ssh_fixture_negative_inputs_are_stable_without_committed_payloads",
+    ]),
 };
 const PGP_FIXTURE_VALIDATION_EXAMPLE: ExternalExample = ExternalExample {
     name: "pgp-fixture-validation",
     source_dir: "examples/external/pgp-fixture-validation",
+    tests: TestPlan::Library(&[
+        "pgp_armored_fixtures_exercise_private_and_public_parse_paths",
+        "pgp_binary_fixtures_exercise_transferable_key_paths",
+        "pgp_fixture_negative_inputs_are_stable_without_committed_payloads",
+    ]),
 };
 const HMAC_SIGNATURE_VALIDATION_EXAMPLE: ExternalExample = ExternalExample {
     name: "hmac-signature-validation",
     source_dir: "examples/external/hmac-signature-validation",
+    tests: TestPlan::Library(&[
+        "hmac_fixtures_exercise_secret_lengths_and_algorithm_paths",
+        "hmac_fixtures_drive_positive_and_negative_signature_policy",
+        "hmac_fixture_debug_output_omits_secret_material",
+    ]),
 };
 
 const OUTPUT_RESET_RETRIES: usize = 120;
@@ -69,22 +121,45 @@ const CHILD_COMMAND_TIMEOUT: Duration = Duration::from_mins(5);
 const JSONWEBTOKEN_ADAPTER_VALIDATION_EXAMPLE: ExternalExample = ExternalExample {
     name: "jsonwebtoken-adapter-validation",
     source_dir: "examples/external/jsonwebtoken-adapter-validation",
+    tests: TestPlan::Library(&[
+        "rs256_fixture_round_trips_and_wrong_key_rejects",
+        "hs256_fixture_round_trips_and_wrong_secret_rejects",
+        "verifier_policy_rejects_unexpected_algorithm_family",
+    ]),
 };
 const ENTROPY_BYTE_FIXTURES_EXAMPLE: ExternalExample = ExternalExample {
     name: "entropy-byte-fixtures",
     source_dir: "examples/external/entropy-byte-fixtures",
+    tests: TestPlan::Library(&[
+        "entropy_fixtures_exercise_deterministic_byte_paths",
+        "entropy_fixtures_exercise_variants_and_fill_paths",
+        "entropy_fixture_debug_output_omits_generated_bytes",
+    ]),
 };
 const ECDSA_FIXTURE_VALIDATION_EXAMPLE: ExternalExample = ExternalExample {
     name: "ecdsa-fixture-validation",
     source_dir: "examples/external/ecdsa-fixture-validation",
+    tests: TestPlan::Library(&[
+        "ecdsa_fixtures_exercise_es256_pkcs8_and_spki_parse_paths",
+        "ecdsa_fixtures_exercise_es384_pkcs8_and_spki_parse_paths",
+        "ecdsa_fixture_negative_inputs_are_stable_without_committed_payloads",
+        "ecdsa_fixture_debug_output_omits_key_material",
+    ]),
 };
 const ED25519_FIXTURE_VALIDATION_EXAMPLE: ExternalExample = ExternalExample {
     name: "ed25519-fixture-validation",
     source_dir: "examples/external/ed25519-fixture-validation",
+    tests: TestPlan::Library(&[
+        "ed25519_fixtures_exercise_pkcs8_and_spki_parse_paths",
+        "ed25519_fixture_negative_inputs_are_stable_without_committed_payloads",
+        "ed25519_fixture_debug_output_omits_key_material",
+    ]),
 };
 const DOWNSTREAM_CI_BUNDLE_AUDIT_EXAMPLE: ExternalExample = ExternalExample {
     name: "downstream-ci-bundle-audit",
     source_dir: "examples/external/downstream-ci-bundle-audit",
+    // This marker has no product dependencies. The CLI steps exercise the workflow.
+    tests: TestPlan::CompileOnly(&["tests::names_downstream_ci_bundle_audit_example"]),
 };
 const LIBRARY_EXAMPLES: &[ExternalExample] = &[
     RUST_TEST_FIXTURES_EXAMPLE,
@@ -127,6 +202,9 @@ const EXTERNAL_EXAMPLES: &[ExternalExample] = &[
     DOWNSTREAM_CI_BUNDLE_AUDIT_EXAMPLE,
 ];
 const BOUNDARIES: &[&str] = &[
+    "consumer coverage requires a successful project and the named cases in report.json",
+    "compile-only markers and skipped CLI checks supply no product behavior evidence",
+    "Cargo origins describe the selected graph only. Archive evidence belongs to the source release record.",
     "external-adoption-smoke proves clean-project user paths; it does not publish or approve a release",
     "published-version mode is audit/reference evidence, not a release trigger",
     "installed-style CLI smoke does not claim provider compatibility",
@@ -139,6 +217,7 @@ const BOUNDARIES: &[&str] = &[
 struct ExternalExample {
     name: &'static str,
     source_dir: &'static str,
+    tests: TestPlan,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,6 +291,8 @@ struct ExternalAdoptionProject {
     path: String,
     status: String,
     outputs: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    consumer: Option<ConsumerProof>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -253,7 +334,7 @@ fn run_with_matrix(
         .with_context(|| format!("failed to create {}", out_dir.display()))?;
 
     let mut receipt = ExternalAdoptionSmokeReceipt {
-        schema_version: 1,
+        schema_version: 2,
         status: "running".to_string(),
         generated_at: chrono::Utc::now().to_rfc3339(),
         git_sha: git_head_sha().ok(),
@@ -508,7 +589,43 @@ fn run_external_examples(
     receipt: &mut ExternalAdoptionSmokeReceipt,
 ) -> Result<()> {
     for example in examples {
-        run_external_example(root, source, example, work_dir, log_dir, receipt)?;
+        let mut proof = ConsumerProof::new(example.tests);
+        let start = receipt.steps.len();
+        let project = work_dir.join(example.name);
+        let stdout = run_external_example(
+            root, source, example, work_dir, log_dir, receipt, &mut proof,
+        );
+        if stdout.is_err() {
+            record_project(receipt, example.name, &project, &[]);
+        }
+        let result = stdout.and_then(|path| proof.check_execution(&fs::read_to_string(path)?));
+        if let Err(error) = &result {
+            if receipt.steps.len() == start {
+                record_setup_step(
+                    receipt,
+                    &format!("prepare-{}", example.name),
+                    vec!["prepare-example".into()],
+                    &project,
+                    Some(error.to_string()),
+                );
+            } else if let Some(step) = receipt.steps.last_mut()
+                && step.status == "ok"
+            {
+                // A successful process is insufficient if the evidence is invalid.
+                step.status = "failed".into();
+                step.details = Some(error.to_string());
+                eprintln!("==> {} [FAILED] {error}", step.name);
+            }
+        }
+        let project = receipt
+            .projects
+            .last_mut()
+            .context("missing consumer project")?;
+        project.consumer = Some(proof);
+        if result.is_err() {
+            project.status = "failed".into();
+        }
+        result?;
     }
     Ok(())
 }
@@ -520,7 +637,8 @@ fn run_external_example(
     work_dir: &Path,
     log_dir: &Path,
     receipt: &mut ExternalAdoptionSmokeReceipt,
-) -> Result<()> {
+    proof: &mut ConsumerProof,
+) -> Result<PathBuf> {
     let source_dir = root.join(example.source_dir);
     let project_dir = work_dir.join(example.name);
     copy_example_project(&source_dir, &project_dir)
@@ -535,11 +653,33 @@ fn run_external_example(
         .with_context(|| format!("failed to create {}", target_dir.display()))?;
     let target_artifact = relative_artifact_from_path(&target_dir);
 
-    let mut cmd = Command::new("cargo");
-    cmd.args(["test", "--quiet"])
+    proof.products = origins::resolve(
+        example,
+        &source.facade_dep,
+        &project_dir,
+        &target_dir,
+        log_dir,
+        receipt,
+    )?;
+    let mut list = example.tests.command();
+    list.current_dir(&project_dir)
+        .env("CARGO_TARGET_DIR", &target_dir)
+        .args(["--list", "--format", "terse"]);
+    let inventory = run_command_step(
+        receipt,
+        &format!("list-{}", example.name),
+        list,
+        &project_dir,
+        log_dir,
+        &[project_artifact.as_str(), target_artifact.as_str()],
+    )?;
+    proof.check_listing(&fs::read_to_string(inventory)?)?;
+
+    let mut cmd = example.tests.command();
+    cmd.args(["--format", "pretty", "--color", "never"])
         .current_dir(&project_dir)
         .env("CARGO_TARGET_DIR", &target_dir);
-    run_command_step(
+    let stdout = run_command_step(
         receipt,
         &format!("external-example-{}", example.name),
         cmd,
@@ -548,7 +688,7 @@ fn run_external_example(
         &[project_artifact.as_str(), target_artifact.as_str()],
     )?;
     record_project(receipt, example.name, &project_dir, &[target_artifact]);
-    Ok(())
+    Ok(stdout)
 }
 
 fn external_examples_target_dir(
@@ -1439,7 +1579,7 @@ fn resolve_existing_path(path: &Path) -> Result<PathBuf> {
     if !absolute.exists() {
         bail!("path does not exist: {}", absolute.display());
     }
-    Ok(absolute)
+    absolute.canonicalize().context("resolve selected checkout")
 }
 
 fn run_command_step(
@@ -1457,8 +1597,13 @@ fn run_command_step(
         cwd,
         log_dir,
         artifacts,
-        CHILD_COMMAND_TIMEOUT,
+        StepOutput::Logs(CHILD_COMMAND_TIMEOUT),
     )
+}
+
+enum StepOutput<'a> {
+    Logs(Duration),
+    Metadata(Duration, &'a mut Vec<u8>),
 }
 
 fn run_command_step_with_timeout(
@@ -1468,7 +1613,7 @@ fn run_command_step_with_timeout(
     cwd: &Path,
     log_dir: &Path,
     artifacts: &[&str],
-    timeout: Duration,
+    output: StepOutput<'_>,
 ) -> Result<PathBuf> {
     eprintln!("==> {name}");
     cmd.stdin(Stdio::null());
@@ -1487,13 +1632,27 @@ fn run_command_step_with_timeout(
         .with_context(|| format!("failed to create {}", stdout_path.display()))?;
     let stderr_file = fs::File::create(&stderr_path)
         .with_context(|| format!("failed to create {}", stderr_path.display()))?;
-    cmd.stdout(Stdio::from(stdout_file));
-    cmd.stderr(Stdio::from(stderr_file));
+    let timeout = match &output {
+        StepOutput::Logs(timeout) => {
+            cmd.stdout(Stdio::from(stdout_file));
+            cmd.stderr(Stdio::from(stderr_file));
+            *timeout
+        }
+        StepOutput::Metadata(timeout, _) => {
+            // Package metadata and registry diagnostics can contain arbitrary
+            // URLs/configuration. Only a validated product projection is logged.
+            fs::write(&stdout_path, "No validated Cargo metadata.\n")?;
+            fs::write(&stderr_path, "Raw Cargo metadata diagnostics withheld.\n")?;
+            cmd.stdout(Stdio::piped()).stderr(Stdio::null());
+            *timeout
+        }
+    };
 
     let start = Instant::now();
     let mut child = cmd
         .spawn()
         .with_context(|| format!("failed to spawn {name}"))?;
+    let metadata = child.stdout.take().map(origins::read_metadata);
     let mut timed_out = false;
     let mut kill_error = None;
     let status = loop {
@@ -1514,6 +1673,19 @@ fn run_command_step_with_timeout(
             None => thread::sleep(Duration::from_millis(50)),
         }
     };
+    let mut capture_error = None;
+    if !timed_out
+        && status.success()
+        && let StepOutput::Metadata(_, bytes) = output
+    {
+        let rx = metadata.context("missing Cargo metadata pipe")?;
+        match rx.recv_timeout(timeout.saturating_sub(start.elapsed())) {
+            Ok(Ok(raw)) => *bytes = raw,
+            Ok(Err(error)) => capture_error = Some(error.to_string()),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => timed_out = true,
+            Err(_) => capture_error = Some("Cargo metadata reader stopped".to_string()),
+        }
+    }
     let duration_ms = start.elapsed().as_millis() as u64;
 
     let stdout_artifact = relative_artifact_from_path(&stdout_path);
@@ -1545,7 +1717,7 @@ fn run_command_step_with_timeout(
             artifacts,
         });
         bail!("{name}: {details}")
-    } else if status.success() {
+    } else if status.success() && capture_error.is_none() {
         eprintln!("==> {name} [ok]");
         receipt.steps.push(ExternalAdoptionStep {
             name: name.to_string(),
@@ -1560,7 +1732,7 @@ fn run_command_step_with_timeout(
         });
         Ok(stdout_path)
     } else {
-        let details = format!("command failed with {status}");
+        let details = capture_error.unwrap_or_else(|| format!("command failed with {status}"));
         eprintln!("==> {name} [FAILED]");
         eprintln!("    {details}");
         receipt.steps.push(ExternalAdoptionStep {
@@ -1670,7 +1842,7 @@ mod command_steps {
             root.path(),
             &log_dir,
             &[],
-            Duration::from_secs(10),
+            StepOutput::Logs(Duration::from_secs(10)),
         );
 
         assert!(result.is_err());
@@ -1703,7 +1875,7 @@ mod command_steps {
             root.path(),
             &log_dir,
             &[],
-            Duration::from_secs(5),
+            StepOutput::Logs(Duration::from_secs(5)),
         );
 
         assert!(result.is_err());
@@ -1718,6 +1890,43 @@ mod command_steps {
         assert!(log_dir.join("expected-timeout.stdout.txt").is_file());
         assert!(log_dir.join("expected-timeout.stderr.txt").is_file());
 
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn metadata_errors_and_inherited_pipes_keep_raw_output_private() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let logs = root.path().join("logs");
+        for (script, status) in [
+            ("echo \"$MARKER\"; echo \"$MARKER\" >&2; exit 7", "failed"),
+            // The command exits successfully, but a descendant retains stdout.
+            ("echo \"$MARKER\"; sleep 2 &", "timed-out"),
+        ] {
+            let mut receipt = test_receipt();
+            let mut command = Command::new("sh");
+            command
+                .args(["-c", script])
+                .env("MARKER", "omit-this-marker");
+            let mut raw = Vec::new();
+            let outcome = run_command_step_with_timeout(
+                &mut receipt,
+                "metadata",
+                command,
+                root.path(),
+                &logs,
+                &[],
+                StepOutput::Metadata(Duration::from_millis(300), &mut raw),
+            );
+            assert!(outcome.is_err());
+            assert!(raw.is_empty());
+            let step = receipt.steps.last().context("missing metadata step")?;
+            assert_eq!(step.status, status);
+            assert!(!serde_json::to_string(step)?.contains("omit-this-marker"));
+            for name in ["metadata.stdout.txt", "metadata.stderr.txt"] {
+                assert!(!fs::read_to_string(logs.join(name))?.contains("omit-this-marker"));
+            }
+        }
         Ok(())
     }
 }
@@ -1740,6 +1949,7 @@ fn record_project(
         path: relative_artifact_from_path(path),
         status: "ok".to_string(),
         outputs: outputs.to_vec(),
+        consumer: None,
     });
 }
 
@@ -1925,6 +2135,7 @@ fn record_setup_step(
 fn render_markdown(receipt: &ExternalAdoptionSmokeReceipt) -> String {
     let mut md = String::new();
     md.push_str("# External Adoption Smoke Receipt\n\n");
+    md.push_str(&format!("Receipt schema v{}\n\n", receipt.schema_version));
     md.push_str(&format!("Status: `{}`\n\n", receipt.status));
     md.push_str(&format!("Mode: `{:?}`\n\n", receipt.mode));
     md.push_str(&format!("Source: `{}`\n\n", receipt.source));
@@ -1950,6 +2161,34 @@ fn render_markdown(receipt: &ExternalAdoptionSmokeReceipt) -> String {
         ));
     }
 
+    if receipt.projects.iter().any(|p| p.consumer.is_some()) {
+        md.push_str("\n## Copied Cargo projects\n\n");
+        md.push_str(
+            "See `report.json` for case names, resolved manifest paths and enabled features.\n\n",
+        );
+        md.push_str("| Project | Coverage | Expected | Passed | Resolved products |\n");
+        md.push_str("| --- | --- | --- | --- | --- |\n");
+        for project in &receipt.projects {
+            if let Some(proof) = &project.consumer {
+                let products = proof
+                    .products
+                    .iter()
+                    .map(|p| format!("`{} {}`", p.name, p.version))
+                    .collect::<Vec<_>>();
+                let passed = proof
+                    .executed_count
+                    .map_or_else(|| "unknown".to_string(), |n| n.to_string());
+                md.push_str(&format!(
+                    "| {} | {} | {} | {} | {} |\n",
+                    project.name,
+                    proof.coverage,
+                    proof.expected_count,
+                    passed,
+                    products.join("<br>")
+                ));
+            }
+        }
+    }
     md.push_str("\n## Steps\n\n");
     md.push_str("| Step | Status | Command | Logs | Artifacts | Details |\n");
     md.push_str("| --- | --- | --- | --- | --- | --- |\n");
@@ -2054,7 +2293,7 @@ mod tests {
             Path::new("."),
             log_dir,
             &[],
-            Duration::from_millis(100),
+            StepOutput::Logs(Duration::from_millis(100)),
         )
         .map(|_| ())
     }
@@ -3025,6 +3264,7 @@ mod tests {
             library_examples: false,
             projects: vec![ExternalAdoptionProject {
                 name: "webhook-cli".to_string(),
+                consumer: None,
                 path: "target/external-adoption-smoke/work/webhook-cli".to_string(),
                 status: "ok".to_string(),
                 outputs: vec![

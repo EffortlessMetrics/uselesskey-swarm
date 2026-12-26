@@ -155,6 +155,38 @@ The receipts must summarize:
 - timed-out child commands must be recorded distinctly from ordinary command
   failures, with the timeout duration and preserved stdout/stderr pointers.
 
+### Copied project receipts
+
+Schema version 2 adds `projects[].consumer` for copied Cargo examples. Version 1
+records command outcomes only. CLI projects and skipped compatibility checks
+have no consumer test claim.
+
+The top-level `mode` and `source` identify the request. The `git_sha` field
+identifies the checkout running the harness. Each project records
+the product packages from its own host-filtered Cargo resolution, including
+transitive products, manifest paths and enabled features. Path mode requires
+the selected facade and its local siblings. Version mode requires crates.io,
+the requested version and a manifest inside Cargo's registry source cache.
+Directory replacements can retain a crates.io source ID. The manifest check
+rejects them. Unpublished helpers and mixed origins fail before
+test execution. Cargo metadata shares the five-minute child deadline and is
+limited to 16 MiB. Its logs retain only the validated product fields.
+
+The [example inventory](../../xtask/src/external_adoption_smoke.rs) declares a
+target and the expected cases for each copied project. The list and execution
+use the same target and the lockfile resolved by metadata. On Rust 1.95,
+libtest JSON needs nightly. The harness compares stable `--list --format terse`
+entries and named `--format pretty` successes with the inventory. A missing,
+ignored, duplicate or unexpected case fails the project. Only a successful
+nonempty behavioral inventory earns `coverage = "behavior"`. The downstream
+CI marker is `compile-only` even when its name check runs. Failed projects
+remain `unverified`. A null count means the stage supplied no verified count.
+
+The [source candidate record](https://github.com/EffortlessMetrics/uselesskey/blob/53eba4e49f96597f703bc31ba627c0dc9a1a1445/docs/release/v0.10.0-candidate-evidence.md)
+owns archive inventories and hashes. A checkout run cannot establish registry
+or extracted-archive consumption. Keep full published-version runs at the
+release or adoption boundary.
+
 The initial adoption matrix must cover these user jobs:
 
 | User job | Required smoke shape |
