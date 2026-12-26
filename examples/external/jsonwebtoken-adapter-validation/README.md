@@ -14,15 +14,31 @@ uselesskey-jsonwebtoken = { version = "0.9.1", features = ["rsa", "hmac"] }
 uselesskey-rsa = "0.9.1"
 ```
 
-The test crate covers:
+The tests round-trip RS256 and HS256 through `JwtKeyExt`, reject a different
+RSA key or HMAC secret, and reject HS256 under an RS256 policy.
 
-- RS256 signing and verification through `JwtKeyExt`;
-- wrong RSA verifier key rejection;
-- HS256 signing and verification through `JwtKeyExt`;
-- wrong HMAC secret rejection;
-- algorithm-policy rejection when an HS256 token is decoded as RS256.
+## Signed claim checks
 
-Run it from this repo with:
+Each `claim_policy` test verifies a valid RS256 control, changes one claim,
+and signs again with the same fixture key. Both tokens go through
+`jsonwebtoken` v10 `decode` with the same policy. Signature verification
+precedes claim validation. Only the expected claim error passes the test.
+
+| Changed claim | Expected `ErrorKind` |
+| --- | --- |
+| Wrong issuer (`iss`) | `InvalidIssuer` |
+| Wrong audience (`aud`) | `InvalidAudience` |
+| Expired (`exp`) | `ExpiredSignature` |
+| Future start (`nbf`) | `ImmatureSignature` |
+
+The native checks use the system clock with zero leeway. The control window
+runs from 2000 to 2100 UTC, and the two time negatives use one-second windows
+at opposite ends of that interval. v10 has no clock parameter. Separately,
+the example checks `nbf <= now < exp` one second before and exactly at each
+boundary using only the control that already passed `decode`.
+
+Run the copied project with `cargo test`, or run the repository's local
+source checks from the repository root.
 
 ```bash
 cargo xtask external-adoption-smoke --path . --library-examples
@@ -30,6 +46,7 @@ cargo xtask external-adoption-smoke --path . --library-examples
 
 ## Boundary
 
-This example proves downstream adapter wiring and local verifier branch
-coverage. It does not prove production token security, provider compatibility,
-issuer policy, release readiness, or downstream verifier correctness.
+The tests generate disposable signed fixtures in memory. They cover one
+consumer's claim rules with the `rust_crypto` provider. Key selection by
+`kid`, lightweight token shapes, production authorization, provider
+compatibility and release readiness are outside this example.
