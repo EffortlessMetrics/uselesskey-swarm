@@ -18,6 +18,7 @@ use uselesskey_feature_grid::{BDD_FEATURE_MATRIX, CORE_FEATURE_MATRIX};
 mod adoption_command_ledger;
 mod adoption_regression;
 mod audit_surface;
+mod build_graph;
 mod bundle_proof;
 mod bundle_schema;
 mod claim_proof;
@@ -1246,6 +1247,9 @@ fn run_ci_plan(runner: &mut receipt::Runner) -> Result<()> {
 
 fn feature_matrix_cmd() -> Result<()> {
     let mut runner = receipt::Runner::new("target/xtask/receipt.json");
+    if let Ok(sha) = git_head_sha() {
+        runner.set_git_sha(sha);
+    }
     let result = run_feature_matrix(&mut runner);
     runner.summary();
     if let Err(err) = runner.write() {
@@ -1530,6 +1534,7 @@ fn run_quietly(cmd: &mut Command) -> Result<()> {
 
 const PERF_BASELINE_PATH: &str = "docs/metadata/perf-baselines.json";
 const PERF_LATEST_PATH: &str = "target/xtask/perf/latest.json";
+const PERF_LOCK_DIR: &str = "target/perf.lock";
 
 #[derive(Debug, serde::Deserialize)]
 struct PerfBaselineFile {
@@ -1556,36 +1561,93 @@ struct PerfLatestFile {
 #[derive(Debug, serde::Deserialize)]
 struct PerfLatestEntry {
     id: String,
+    iterations: std::num::NonZeroUsize,
     median_ns: u64,
 }
 
 fn perf(compare: bool) -> Result<()> {
-    run(Command::new("cargo").args([
+    // A Cargo runner can return success without writing a local report.
+    // The output lock creates a fresh directory and removes it on every exit.
+    let _lock = target_output::acquire_lock(&env::current_dir()?, PERF_LOCK_DIR, "perf")?;
+    let staged = format!("{PERF_LOCK_DIR}/summary.json");
+    let environment = build_graph::Environment::detect("release")?;
+    let args = [
         "run",
+        "--locked",
         "-p",
         "uselesskey-bench",
         "--release",
+        "--target",
+        &environment.target,
+        build_graph::MESSAGE_FORMAT,
         "--",
         "--output",
-        PERF_LATEST_PATH,
-    ]))?;
-
+        &staged,
+    ];
+    let output = Command::new("cargo")
+        .args(args)
+        .stderr(Stdio::inherit())
+        .output()
+        .context("failed to run performance harness")?;
+    if !output.status.success() {
+        bail!("performance harness failed with {}", output.status);
+    }
+    let (graph, artifacts) =
+        build_graph::read(&output.stdout, &workspace_root_path(), "uselesskey-bench")?;
+    let build = serde_json::json!({
+        "command": format!("cargo {}", args.join(" ")),
+        "environment": environment,
+        "artifacts": artifacts,
+        "graph": graph,
+    });
+    let latest = record_perf_summary(Path::new(&staged), Path::new(PERF_LATEST_PATH), build)?;
+    eprintln!("wrote perf report: {PERF_LATEST_PATH}");
     if compare {
-        perf_compare()?;
+        perf_compare(&latest)?;
     }
     Ok(())
 }
 
-fn perf_compare() -> Result<()> {
+fn record_perf_summary(
+    staged: &Path,
+    latest: &Path,
+    build: serde_json::Value,
+) -> Result<PerfLatestFile> {
+    let bytes = fs::read(staged).context("benchmark produced no fresh report")?;
+    let mut summary: serde_json::Value = serde_json::from_slice(&bytes)?;
+    let report: PerfLatestFile =
+        serde::Deserialize::deserialize(&summary).context("invalid benchmark report")?;
+    if report.version != 1 || summary.get("build").is_some() {
+        bail!("expected a raw version 1 benchmark report");
+    }
+    let counts: BTreeMap<_, _> = report
+        .scenarios
+        .iter()
+        .map(|s| (s.id.as_str(), s.iterations))
+        .collect();
+    if counts.len() != report.scenarios.len() {
+        bail!("duplicate benchmark scenario");
+    }
+    let samples = counts.get("token.deterministic.setup");
+    if samples.is_none()
+        || counts.get("token.deterministic.miss") != samples
+        || counts.get("token.deterministic.hit") != samples
+    {
+        bail!("missing or unpaired deterministic token samples");
+    }
+    summary["build"] = build;
+    fs::write(staged, serde_json::to_vec_pretty(&summary)?)?;
+    fs::create_dir_all(latest.parent().context("missing perf output directory")?)?;
+    fs::rename(staged, latest).context("failed to replace latest perf report")?;
+    Ok(report)
+}
+
+fn perf_compare(latest: &PerfLatestFile) -> Result<()> {
     let baseline_json = fs::read_to_string(PERF_BASELINE_PATH)
         .with_context(|| format!("failed to read {PERF_BASELINE_PATH}"))?;
-    let latest_json = fs::read_to_string(PERF_LATEST_PATH)
-        .with_context(|| format!("failed to read {PERF_LATEST_PATH}"))?;
 
     let baseline: PerfBaselineFile =
         serde_json::from_str(&baseline_json).context("invalid perf baseline JSON schema")?;
-    let latest: PerfLatestFile =
-        serde_json::from_str(&latest_json).context("invalid latest perf JSON schema")?;
 
     if baseline.version != 1 || latest.version != 1 {
         bail!(
@@ -5416,6 +5478,9 @@ fn run_feature_matrix(runner: &mut receipt::Runner) -> Result<()> {
         let label = feature_set.name;
         let step_name = format!("feature-matrix:{}", label);
         let result = runner.step(&step_name, None, || {
+            if economics::LIGHTWEIGHT_FACADE.contains(&label) {
+                return economics::check_facade(feature_set);
+            }
             let mut cmd = Command::new("cargo");
             cmd.args(["check", "-p", "uselesskey"]);
             for arg in feature_set.cargo_args {
@@ -7312,6 +7377,49 @@ mod tests {
             .find(|h| h.rel_path == "fixtures/token.md")
             .expect("should report JWT hit");
         assert_eq!(hit.kind, "JWT token");
+    }
+
+    #[test]
+    fn perf_requires_a_fresh_report_before_attaching_build_evidence() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let latest = root.path().join(PERF_LATEST_PATH);
+        let staged = root.path().join(PERF_LOCK_DIR).join("summary.json");
+        let scenarios = ["setup", "miss", "hit"].map(|phase| {
+            serde_json::json!({
+                "id": format!("token.deterministic.{phase}"), "iterations": 300, "median_ns": 12
+            })
+        });
+        let raw = serde_json::json!({"version": 1, "scenarios": scenarios});
+        let save = || record_perf_summary(&staged, &latest, serde_json::json!({"run": "current"}));
+        let previous = {
+            let _lock = target_output::acquire_lock(root.path(), PERF_LOCK_DIR, "perf")?;
+            fs::write(&staged, serde_json::to_vec(&raw)?)?;
+            record_perf_summary(&staged, &latest, serde_json::json!({"run": "old"}))?;
+            fs::read(&latest)?
+        };
+        let _lock = target_output::acquire_lock(root.path(), PERF_LOCK_DIR, "perf")?;
+        assert!(save().is_err());
+        fs::write(&staged, &previous)?;
+        assert!(save().is_err());
+        for id in ["token.deterministic.miss", "wrong-phase"] {
+            let mut invalid = raw.clone();
+            invalid["scenarios"][2]["id"] = id.into();
+            fs::write(&staged, serde_json::to_vec(&invalid)?)?;
+            assert!(save().is_err());
+        }
+        for count in [0, 299] {
+            let mut incomplete = raw.clone();
+            incomplete["scenarios"][2]["iterations"] = count.into();
+            fs::write(&staged, serde_json::to_vec(&incomplete)?)?;
+            assert!(save().is_err());
+        }
+        assert_eq!(fs::read(&latest)?, previous);
+        fs::write(&staged, serde_json::to_vec(&raw)?)?;
+        assert_eq!(save()?.scenarios.len(), 3);
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&latest)?)?;
+        assert_eq!(saved["build"]["run"], "current");
+        assert_eq!(saved["scenarios"], raw["scenarios"]);
+        Ok(())
     }
 
     #[test]
