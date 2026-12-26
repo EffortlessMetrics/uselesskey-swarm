@@ -305,7 +305,7 @@ pub fn economics_cmd() -> Result<()> {
     write_json_report(Path::new(ECONOMICS_JSON_PATH), &report)?;
     write_markdown_report(
         Path::new(ECONOMICS_MARKDOWN_PATH),
-        render_table_markdown(&report),
+        render_table_markdown(&report, &root),
     )?;
 
     println!(
@@ -331,7 +331,7 @@ fn acquire_output_lock(root: &Path) -> Result<target_output::TargetOutputLock> {
     target_output::acquire_lock(root, LOCK_DIR, "economics")
 }
 
-fn render_table_markdown(report: &EconomicsReport) -> String {
+fn render_table_markdown(report: &EconomicsReport, root: &Path) -> String {
     let counts = |artifacts: &Option<Artifacts>| {
         artifacts.as_ref().map_or_else(
             || "n/a".to_owned(),
@@ -361,6 +361,14 @@ fn render_table_markdown(report: &EconomicsReport) -> String {
             entry.smoke_status
         ));
     }
+    out.push_str("\n[Economics JSON](latest.json)");
+    if root.join("target/xtask/receipt.json").is_file() {
+        out.push_str(" · [Shared xtask receipt](../receipt.json)");
+    }
+    if root.join(crate::PERF_LATEST_PATH).is_file() {
+        out.push_str(" · [Latest benchmark JSON](../perf/latest.json)");
+    }
+    out.push('\n');
     out
 }
 
@@ -391,15 +399,20 @@ Run these commands from the repository root on the pinned toolchain.
 
 ```bash
 cargo xtask feature-matrix
-cargo xtask economics
 cargo xtask perf --compare
+cargo xtask economics
 ```
 
-The [matrix receipt](../../target/xtask/receipt.json),
-[economics JSON](../../target/xtask/economics/latest.json),
-[local comparison](../../target/xtask/economics/latest.md) and
-[benchmark JSON](../../target/xtask/perf/latest.json) are generated locally.
-Save each before rerunning its command. Other xtask commands can overwrite the matrix receipt.
+Open `target/xtask/economics/latest.md` for the measured comparison and links
+to the available local receipts. Check the revision in each file before comparing runs.
+
+| Command | Machine receipt |
+| --- | --- |
+| `feature-matrix` | `target/xtask/receipt.json` |
+| [`perf --compare`](../ci/test-evidence-lanes.md#performance-evidence) | `target/xtask/perf/latest.json` |
+| `economics` | `target/xtask/economics/latest.json` |
+
+Save each receipt before rerunning its command. Other xtask commands can overwrite the matrix receipt.
 
 ## Checked configurations
 
@@ -575,12 +588,22 @@ mod tests {
     }
 
     #[test]
-    fn markdown_contains_headers() {
-        let markdown = render_table_markdown(&example_report());
+    fn markdown_links_only_available_local_receipts() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let markdown = render_table_markdown(&example_report(), root.path());
         assert!(markdown.contains("| use case | recommended lane | dep count |"));
         assert!(markdown.contains(
             "| entropy-only | uselesskey-entropy | 4 | 1000 | 5/0 | 250 | 0/5 | ok | ok |"
         ));
+        assert!(markdown.contains("(latest.json)"));
+        assert!(!markdown.contains("(../"));
+        fs::create_dir_all(root.path().join("target/xtask/perf"))?;
+        fs::write(root.path().join("target/xtask/receipt.json"), "{}")?;
+        fs::write(root.path().join(crate::PERF_LATEST_PATH), "{}")?;
+        let markdown = render_table_markdown(&example_report(), root.path());
+        assert!(markdown.contains("(../receipt.json)"));
+        assert!(markdown.contains("(../perf/latest.json)"));
+        Ok(())
     }
 
     #[test]
@@ -590,6 +613,7 @@ mod tests {
         assert!(markdown.contains("cargo xtask perf --compare"));
         assert!(markdown.contains(ECONOMICS_JSON_PATH));
         assert!(markdown.contains("target/xtask/perf/latest.json"));
+        assert!(!markdown.contains("](../../target/"));
         assert!(markdown.contains("# Dependency Economics"));
     }
 

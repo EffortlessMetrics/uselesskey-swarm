@@ -4,15 +4,20 @@ Run these commands from the repository root on the pinned toolchain.
 
 ```bash
 cargo xtask feature-matrix
-cargo xtask economics
 cargo xtask perf --compare
+cargo xtask economics
 ```
 
-The [matrix receipt](../../target/xtask/receipt.json),
-[economics JSON](../../target/xtask/economics/latest.json),
-[local comparison](../../target/xtask/economics/latest.md) and
-[benchmark JSON](../../target/xtask/perf/latest.json) are generated locally.
-Save each before rerunning its command. Other xtask commands can overwrite the matrix receipt.
+Open `target/xtask/economics/latest.md` for the measured comparison and links
+to the available local receipts. Check the revision in each file before comparing runs.
+
+| Command | Machine receipt |
+| --- | --- |
+| `feature-matrix` | `target/xtask/receipt.json` |
+| [`perf --compare`](../ci/test-evidence-lanes.md#performance-evidence) | `target/xtask/perf/latest.json` |
+| `economics` | `target/xtask/economics/latest.json` |
+
+Save each receipt before rerunning its command. Other xtask commands can overwrite the matrix receipt.
 
 ## Checked configurations
 
