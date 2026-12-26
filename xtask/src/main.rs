@@ -18,6 +18,7 @@ use uselesskey_feature_grid::{BDD_FEATURE_MATRIX, CORE_FEATURE_MATRIX};
 mod adoption_command_ledger;
 mod adoption_regression;
 mod audit_surface;
+mod build_graph;
 mod bundle_proof;
 mod bundle_schema;
 mod claim_proof;
@@ -1246,6 +1247,9 @@ fn run_ci_plan(runner: &mut receipt::Runner) -> Result<()> {
 
 fn feature_matrix_cmd() -> Result<()> {
     let mut runner = receipt::Runner::new("target/xtask/receipt.json");
+    if let Ok(sha) = git_head_sha() {
+        runner.set_git_sha(sha);
+    }
     let result = run_feature_matrix(&mut runner);
     runner.summary();
     if let Err(err) = runner.write() {
@@ -1560,15 +1564,38 @@ struct PerfLatestEntry {
 }
 
 fn perf(compare: bool) -> Result<()> {
-    run(Command::new("cargo").args([
+    let environment = build_graph::Environment::detect("release")?;
+    let args = [
         "run",
+        "--locked",
         "-p",
         "uselesskey-bench",
         "--release",
+        "--target",
+        &environment.target,
+        build_graph::MESSAGE_FORMAT,
         "--",
         "--output",
         PERF_LATEST_PATH,
-    ]))?;
+    ];
+    let output = Command::new("cargo")
+        .args(args)
+        .stderr(Stdio::inherit())
+        .output()
+        .context("failed to run performance harness")?;
+    if !output.status.success() {
+        bail!("performance harness failed with {}", output.status);
+    }
+    let (graph, artifacts) =
+        build_graph::read(&output.stdout, &workspace_root_path(), "uselesskey-bench")?;
+    let mut summary: serde_json::Value = serde_json::from_slice(&fs::read(PERF_LATEST_PATH)?)?;
+    summary["build"] = serde_json::json!({
+        "command": format!("cargo {}", args.join(" ")),
+        "environment": environment,
+        "artifacts": artifacts,
+        "graph": graph,
+    });
+    fs::write(PERF_LATEST_PATH, serde_json::to_vec_pretty(&summary)?)?;
 
     if compare {
         perf_compare()?;
@@ -5416,6 +5443,9 @@ fn run_feature_matrix(runner: &mut receipt::Runner) -> Result<()> {
         let label = feature_set.name;
         let step_name = format!("feature-matrix:{}", label);
         let result = runner.step(&step_name, None, || {
+            if economics::LIGHTWEIGHT_FACADE.contains(&label) {
+                return economics::check_facade(feature_set);
+            }
             let mut cmd = Command::new("cargo");
             cmd.args(["check", "-p", "uselesskey"]);
             for arg in feature_set.cargo_args {

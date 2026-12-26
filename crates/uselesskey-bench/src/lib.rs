@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use uselesskey::jwk::JwksBuilder;
 use uselesskey::{
@@ -24,6 +24,9 @@ pub const REQUIRED_SCENARIO_IDS: &[&str] = &[
     "jwk.jwks.emit",
     "hmac.fixture.hs256",
     "token.fixture.api_key",
+    "token.deterministic.setup",
+    "token.deterministic.miss",
+    "token.deterministic.hit",
     "x509.self_signed",
     "x509.chain",
     "negative.fixture.corrupt_pem",
@@ -78,7 +81,7 @@ pub struct PerfSummary {
 }
 
 pub fn run_perf_suite() -> Result<PerfSummary> {
-    let scenarios = vec![
+    let mut scenarios = vec![
         benchmark_seed_derivation(),
         benchmark("rsa.fixture.cold", "rsa", 15, || {
             let fx = Factory::random();
@@ -131,12 +134,78 @@ pub fn run_perf_suite() -> Result<PerfSummary> {
         benchmark_pkcs11_provider(),
         benchmark_cli_materialize_verify()?,
     ];
+    scenarios.extend(benchmark_token_cache()?);
 
     Ok(PerfSummary {
         version: 1,
         generated_at_unix: unix_now(),
         scenarios,
     })
+}
+
+const TOKEN_SAMPLES: usize = 300;
+const TOKEN_SEED: &str = "bench-token-deterministic";
+const TOKEN_LABEL: &str = "bench-token";
+
+fn benchmark_token_cache() -> Result<[BenchScenario; 3]> {
+    use std::hint::black_box;
+
+    let mut setup = Vec::with_capacity(TOKEN_SAMPLES);
+    let mut misses = Vec::with_capacity(TOKEN_SAMPLES);
+    let mut hits = Vec::with_capacity(TOKEN_SAMPLES);
+    let mut bytes = 0;
+    for _ in 0..TOKEN_SAMPLES {
+        let start = Instant::now();
+        let fx = black_box(Factory::deterministic_from_str(TOKEN_SEED));
+        setup.push(elapsed_ns(start.elapsed()));
+
+        let start = Instant::now();
+        let first = black_box(fx.token(TOKEN_LABEL, TokenSpec::api_key()));
+        misses.push(elapsed_ns(start.elapsed()));
+
+        let start = Instant::now();
+        let again = black_box(fx.token(TOKEN_LABEL, TokenSpec::api_key()));
+        hits.push(elapsed_ns(start.elapsed()));
+
+        // Keep both handles live. Equal deterministic bytes alone would also
+        // pass if the second request regenerated the fixture from scratch.
+        ensure!(
+            std::ptr::eq(first.value(), again.value()),
+            "token cache miss after priming"
+        );
+        bytes = first.value().len();
+    }
+
+    let scenario = |id: &str, mut samples: Vec<u64>, output_bytes, notes: &str| BenchScenario {
+        id: id.to_owned(),
+        group: "token".to_owned(),
+        iterations: samples.len(),
+        median_ns: median(&mut samples),
+        mean_ns: mean(&samples),
+        output_bytes,
+        allocation_bytes: None,
+        notes: Some(notes.to_owned()),
+    };
+    Ok([
+        scenario(
+            "token.deterministic.setup",
+            setup,
+            0,
+            "Construct a fresh deterministic Factory from text",
+        ),
+        scenario(
+            "token.deterministic.miss",
+            misses,
+            bytes,
+            "First API-key request on that empty Factory",
+        ),
+        scenario(
+            "token.deterministic.hit",
+            hits,
+            bytes,
+            "Same API-key request on the primed Factory",
+        ),
+    ])
 }
 
 fn benchmark_seed_derivation() -> BenchScenario {
@@ -366,6 +435,40 @@ fn unix_now() -> u64 {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn token_cache_reuses_storage_and_preserves_identity_after_reordering() {
+        let a = Factory::deterministic_from_str(TOKEN_SEED);
+        let first = a.token(TOKEN_LABEL, TokenSpec::api_key());
+        let other = a.token("second", TokenSpec::api_key());
+        let hit = a.token(TOKEN_LABEL, TokenSpec::api_key());
+        assert!(!first.value().is_empty());
+        assert!(std::ptr::eq(first.value(), hit.value()));
+        assert!(first.value() != other.value());
+
+        let b = Factory::deterministic_from_str(TOKEN_SEED);
+        let reversed_other = b.token("second", TokenSpec::api_key());
+        let reversed_first = b.token(TOKEN_LABEL, TokenSpec::api_key());
+        // Keep token values out of assertion diagnostics.
+        assert!(first.value() == reversed_first.value());
+        assert!(other.value() == reversed_other.value());
+        a.clear_cache();
+        let rederived = a.token(TOKEN_LABEL, TokenSpec::api_key());
+        assert!(!std::ptr::eq(first.value(), rederived.value()));
+        assert!(first.value() == rederived.value());
+    }
+
+    #[test]
+    fn token_comparison_separates_factory_generation_and_reuse() -> Result<()> {
+        let [setup, miss, hit] = benchmark_token_cache()?;
+        assert_eq!(setup.output_bytes, 0);
+        assert!(miss.output_bytes > 0);
+        assert_eq!(hit.output_bytes, miss.output_bytes);
+        for result in [setup, miss, hit] {
+            assert_eq!(result.iterations, TOKEN_SAMPLES);
+        }
+        Ok(())
+    }
 
     #[test]
     fn required_scenarios_are_covered() -> Result<()> {
