@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use super::{
     CHILD_COMMAND_TIMEOUT, ExternalAdoptionSmokeReceipt, ExternalExample, FacadeDependency,
-    StepOutput, run_command_step_with_timeout,
+    StepOutput, TestPlan, run_command_step_with_timeout,
 };
 use crate::PUBLISH_CRATES;
 
@@ -58,6 +58,14 @@ struct Package {
     source: Value,
     checksum: Option<String>,
     manifest_path: PathBuf,
+    targets: Vec<Target>,
+}
+
+#[derive(Deserialize)]
+struct Target {
+    name: String,
+    kind: Vec<String>,
+    test: bool,
 }
 
 #[derive(Deserialize)]
@@ -127,13 +135,7 @@ pub(super) fn resolve(
         .filter(|value| !value.is_empty())
         .map(|path| project.join(path))
         .or_else(|| std::env::home_dir().map(|path| path.join(".cargo")));
-    let products = validate(
-        &raw,
-        source,
-        project,
-        example.tests.behavioral(),
-        home.as_deref(),
-    )?;
+    let products = validate(&raw, source, project, example.tests, home.as_deref())?;
     fs::write(log, serde_json::to_vec_pretty(&products)?)?;
     Ok(products)
 }
@@ -142,7 +144,7 @@ fn validate(
     raw: &[u8],
     source: &FacadeDependency,
     project: &Path,
-    behavioral: bool,
+    tests: TestPlan,
     cargo_home: Option<&Path>,
 ) -> Result<Vec<Product>> {
     // Never propagate parser diagnostics containing raw metadata values.
@@ -173,6 +175,21 @@ fn validate(
             && consumer.manifest_path.canonicalize()?
                 == project.join("Cargo.toml").canonicalize()?,
         "metadata did not resolve the copied project"
+    );
+    // Cargo can list an explicitly selected target even with test = false.
+    // A same-named case in a different target must not stand in for it.
+    ensure!(
+        matches!(tests, TestPlan::CompileOnly([]))
+            || consumer.targets.iter().any(|target| {
+                target.test
+                    && match tests {
+                        TestPlan::Integration(name, _) => {
+                            target.kind == ["test"] && target.name == name
+                        }
+                        _ => target.kind == ["lib"],
+                    }
+            }),
+        "the declared target is not enabled for default cargo test"
     );
     let mut products = Vec::new();
     let mut direct = false;
@@ -262,7 +279,7 @@ fn validate(
         });
     }
     ensure!(
-        !behavioral || direct,
+        !tests.behavioral() || direct,
         "consumer resolved no direct product dependency"
     );
     Ok(products)
@@ -272,6 +289,8 @@ fn validate(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    const PLAN: TestPlan = TestPlan::Library(&["exercise"]);
 
     fn graph(root: &Path, source: Value) -> Result<Value> {
         let mut packages = Vec::new();
@@ -295,6 +314,7 @@ mod tests {
             packages.push(json!({
                 "id": name, "name": name, "version": "0.10.0", "manifest_path": manifest,
                 "source": if consumer { Value::Null } else { source.clone() },
+                "targets": [{"name": name, "kind": ["lib"], "test": true}],
                 "metadata": { "description": "must-not-be-copied" },
             }));
         }
@@ -314,7 +334,7 @@ mod tests {
         let project = temp.path();
         let source = FacadeDependency::Path(project.canonicalize()?.join("crates/uselesskey"));
         let metadata = graph(project, Value::Null)?;
-        let check = |doc: &Value| validate(&serde_json::to_vec(doc)?, &source, project, true, None);
+        let check = |doc: &Value| validate(&serde_json::to_vec(doc)?, &source, project, PLAN, None);
         let products = check(&metadata)?;
         assert_eq!(products.len(), 2);
         let core = products
@@ -353,7 +373,7 @@ mod tests {
                 &serde_json::to_vec(doc)?,
                 &source,
                 project,
-                true,
+                PLAN,
                 Some(project),
             )
         };
@@ -387,6 +407,24 @@ mod tests {
     }
 
     #[test]
+    fn the_listed_target_must_run_by_default() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let project = temp.path();
+        let source = FacadeDependency::Path(project.canonicalize()?.join("crates/uselesskey"));
+        let mut metadata = graph(project, Value::Null)?;
+        metadata["packages"][0]["targets"] = json!([
+            {"name": "consumer", "kind": ["lib"], "test": false},
+            {"name": "additional", "kind": ["test"], "test": true}
+        ]);
+        let bytes = serde_json::to_vec(&metadata)?;
+        let check = |plan| validate(&bytes, &source, project, plan, None);
+        assert!(check(PLAN).is_err());
+        assert!(check(TestPlan::Integration("missing", &["exercise"])).is_err());
+        check(TestPlan::Integration("additional", &["exercise"]))?;
+        Ok(())
+    }
+
+    #[test]
     fn incomplete_or_rootless_resolution_is_not_origin_evidence() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let project = temp.path();
@@ -397,7 +435,7 @@ mod tests {
                 &serde_json::to_vec(doc)?,
                 &source,
                 project,
-                true,
+                PLAN,
                 Some(project),
             )
         };

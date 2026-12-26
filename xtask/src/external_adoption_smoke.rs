@@ -661,10 +661,9 @@ fn run_external_example(
         log_dir,
         receipt,
     )?;
-    let mut list = example.tests.command();
+    let mut list = example.tests.list_command();
     list.current_dir(&project_dir)
-        .env("CARGO_TARGET_DIR", &target_dir)
-        .args(["--list", "--format", "terse"]);
+        .env("CARGO_TARGET_DIR", &target_dir);
     let inventory = run_command_step(
         receipt,
         &format!("list-{}", example.name),
@@ -675,8 +674,8 @@ fn run_external_example(
     )?;
     proof.check_listing(&fs::read_to_string(inventory)?)?;
 
-    let mut cmd = example.tests.command();
-    cmd.args(["--format", "pretty", "--color", "never"])
+    let mut cmd = consumer::test_command();
+    cmd.args(["--", "--format", "pretty", "--color", "never"])
         .current_dir(&project_dir)
         .env("CARGO_TARGET_DIR", &target_dir);
     let stdout = run_command_step(

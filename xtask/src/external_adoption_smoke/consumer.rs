@@ -19,18 +19,26 @@ impl TestPlan {
         !matches!(self, Self::CompileOnly(_))
     }
 
-    pub(super) fn command(self) -> Command {
-        // Run the very target we list. An empty lib or a doctest in another
-        // target must neither satisfy nor invalidate an integration case.
-        let mut cmd = Command::new("cargo");
-        cmd.args(["test", "--locked", "--target", "host-tuple"]);
+    pub(super) fn list_command(self) -> Command {
+        // Bind the inventory to its target even when another suite uses
+        // the same case names.
+        let mut cmd = test_command();
         match self {
             Self::Integration(target, _) => cmd.args(["--test", target]),
             _ => cmd.arg("--lib"),
         };
-        cmd.arg("--").env_remove("RUST_TEST_NOCAPTURE");
+        cmd.args(["--", "--list", "--format", "terse"]);
         cmd
     }
+}
+
+pub(super) fn test_command() -> Command {
+    // Preserve the consumer's default cargo test suite. A failing integration
+    // test or doctest must still fail a project whose named library tests pass.
+    let mut cmd = Command::new("cargo");
+    cmd.args(["test", "--locked", "--target", "host-tuple"])
+        .env_remove("RUST_TEST_NOCAPTURE");
+    cmd
 }
 
 #[derive(Debug, Serialize)]
@@ -106,14 +114,11 @@ impl ConsumerProof {
             .lines()
             .filter_map(|line| line.strip_prefix("test ")?.strip_suffix(" ... ok"))
             .collect();
-        self.executed_cases = self
-            .expected_cases
-            .iter()
-            .copied()
-            .filter(|name| passed.contains(name))
-            .collect();
-        self.executed_count = Some(self.executed_cases.len());
         self.match_cases("passed", &passed)?;
+        // Only report the validated set, in stable inventory order even if
+        // libtest completed the cases in a different order.
+        self.executed_count = Some(passed.len());
+        self.executed_cases = self.expected_cases.to_vec();
         self.coverage = if self.behavioral {
             "behavior"
         } else {
@@ -179,12 +184,15 @@ mod tests {
             "test a ... ok\ntest b ... ignored, skipped\ntest b ... ok\n",
             "test a ... ok\ntest a ... ok\n",
             "test a ... ok\ntest b_extra ... ok\n",
+            "test a ... ok\ntest b ... ok\ntest extra ... ok\n",
             "test a ... ok\ntest b ... FAILED\n",
         ] {
             let mut proof = ConsumerProof::new(TestPlan::Integration("validation", &["a", "b"]));
             proof.check_listing("a: test\nb: test\n")?;
             assert!(proof.check_execution(output).is_err());
             assert_eq!(proof.coverage, "unverified");
+            assert_eq!(proof.executed_count, None);
+            assert!(proof.executed_cases.is_empty());
         }
         Ok(())
     }
@@ -221,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn copied_project_rejects_successful_empty_missing_and_ignored_runs() -> Result<()> {
+    fn copied_project_rejects_empty_missing_ignored_and_extra_tests() -> Result<()> {
         // Exercise both real Cargo steps with a path-only product, no registry
         // or installed CLI. The copied root shares the product name prefix.
         let root = tempfile::tempdir()?;
@@ -259,19 +267,31 @@ mod tests {
             uselesskey = "0.1"
         "#,
         )?;
-        for (body, failed_step) in [
+        let valid = "#[test] fn exercise() { assert_eq!(uselesskey::value(), 7); }";
+        let run = Some("external-example-probe");
+        for (body, extra, failed_step) in [
+            (valid, None, None),
             (
-                "#[test] fn exercise() { assert_eq!(uselesskey::value(), 7); }",
+                "#[cfg(any())] #[test] fn exercise() {}",
                 None,
+                Some("list-probe"),
             ),
-            ("#[cfg(any())] #[test] fn exercise() {}", Some("list-probe")),
-            ("#[test] fn different() {}", Some("list-probe")),
+            ("#[test] fn different() {}", None, Some("list-probe")),
+            ("#[test] #[ignore] fn exercise() {}", None, run),
+            // The inventoried lib still passes in both cases. A separate
+            // integration target must not disappear from normal cargo test.
+            (valid, Some("#[test] fn extra_case() {}"), run),
             (
-                "#[test] #[ignore] fn exercise() {}",
-                Some("external-example-probe"),
+                valid,
+                Some("#[test] fn extra_case() { assert_eq!(uselesskey::value(), 8); }"),
+                run,
             ),
         ] {
             fs::write(source.join("src/lib.rs"), body)?;
+            if let Some(extra) = extra {
+                fs::create_dir_all(source.join("tests"))?;
+                fs::write(source.join("tests/additional.rs"), extra)?;
+            }
             let result = run_with_matrix(
                 root,
                 RunOptions {
@@ -301,6 +321,7 @@ mod tests {
                 assert_eq!(receipt["status"], "failed");
                 assert_eq!(project["status"], "failed");
                 assert_eq!(proof["coverage"], "unverified");
+                assert!(proof["executed_count"].is_null());
                 assert!(
                     receipt["steps"]
                         .as_array()

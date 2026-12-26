@@ -173,11 +173,14 @@ test execution. Cargo metadata shares the five-minute child deadline and is
 limited to 16 MiB. Its logs retain only the validated product fields.
 
 The [example inventory](../../xtask/src/external_adoption_smoke.rs) declares a
-target and the expected cases for each copied project. The list and execution
-use the same target and the lockfile resolved by metadata. On Rust 1.95,
-libtest JSON needs nightly. The harness compares stable `--list --format terse`
-entries and named `--format pretty` successes with the inventory. A missing,
-ignored, duplicate or unexpected case fails the project. Only a successful
+target and the expected cases for each copied project. Cargo must enable that
+target for ordinary `cargo test`. The harness lists the named target, then runs
+the complete default suite so additional integration tests and doctests also
+affect the outcome. Both commands use the host platform and the lockfile
+resolved by metadata. On Rust 1.95, libtest JSON needs nightly. The harness
+compares stable `--list --format terse` entries and named `--format pretty`
+successes with the inventory. A missing, ignored, duplicate or unexpected
+case fails the project. Empty auxiliary targets add no credit. Only a successful
 nonempty behavioral inventory earns `coverage = "behavior"`. The downstream
 CI marker is `compile-only` even when its name check runs. Failed projects
 remain `unverified`. A null count means the stage supplied no verified count.
